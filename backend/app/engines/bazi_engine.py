@@ -4,6 +4,12 @@
 
 from datetime import datetime, time, timedelta
 from typing import Dict, List, Optional, Tuple
+from ..utils.hidden_stems import (
+    calc_element_distribution_v2,
+    calc_dm_strength_v2,
+    get_useful_god_v2,
+    HIDDEN_STEMS,
+)
 
 STEMS = ["甲","乙","丙","丁","戊","己","庚","辛","壬","癸"]
 BRANCHES = ["子","丑","寅","卯","辰","巳","午","未","申","酉","戌","亥"]
@@ -262,42 +268,13 @@ class BaZiEngine:
         return hour_stem, hour_branch
 
     def _calc_element_distribution(self, stems: List[str], branches: List[str]) -> Dict:
-        dist = {"Wood": 0, "Fire": 0, "Earth": 0, "Metal": 0, "Water": 0}
-        for s in stems:
-            e = STEM_ELEMENTS.get(s)
-            if e: dist[e] += 1
-        for b in branches:
-            e = BRANCH_ELEMENTS.get(b)
-            if e: dist[e] += 0.5
-        return {k: round(v, 1) for k, v in dist.items()}
+        """v6.2: Upgraded to use hidden stems for accuracy (was v6.1 surface-only)."""
+        return calc_element_distribution_v2(stems, branches)
 
     def _calc_dm_strength(self, dm_elem: str, month_branch: str,
                            stems: List[str], branches: List[str]) -> str:
-        score = 0
-        season = SEASON_STRENGTH.get(dm_elem, {})
-        if month_branch in season.get("strong", []):
-            score += 3
-        elif month_branch in season.get("alive", []):
-            score += 2
-        elif month_branch in season.get("rest", []):
-            score += 0
-        elif month_branch in season.get("drain", []):
-            score -= 1
-        elif month_branch in season.get("dead", []):
-            score -= 2
-
-        for item in stems + branches:
-            elem = STEM_ELEMENTS.get(item) or BRANCH_ELEMENTS.get(item)
-            if elem == dm_elem:
-                score += 1
-            elif PRODUCES.get(elem) == dm_elem:
-                score += 1
-            elif CONTROLS.get(elem) == dm_elem:
-                score -= 1
-
-        if score >= 5:   return "strong"
-        if score >= 2:   return "balanced"
-        return "weak"
+        """v6.2: Includes hidden stems in DM strength calculation."""
+        return calc_dm_strength_v2(dm_elem, month_branch, stems, branches)
 
     def _get_useful_god(self, dm_elem: str, strength: str) -> str:
         if strength == "strong":

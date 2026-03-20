@@ -4,6 +4,7 @@
 
 from datetime import datetime, time
 from typing import Dict, List, Any
+from ..utils.lunar_accurate import get_lunar_month_for_ziwei
 
 STEMS   = ["甲","乙","丙","丁","戊","己","庚","辛","壬","癸"]
 BRANCHES= ["子","丑","寅","卯","辰","巳","午","未","申","酉","戌","亥"]
@@ -74,7 +75,11 @@ class ZiWeiEngine:
                  if hasattr(birth_time, 'time') else birth_time
 
         # Simplified lunar month (approximate)
-        lunar_month = self._approx_lunar_month(birth_date.month)
+        lunar_month = self._approx_lunar_month(
+            birth_date.month,
+            birth_year=birth_date.year,
+            birth_day=birth_date.day
+        )
         birth_hour_branch = self._get_hour_branch(bt.hour if hasattr(bt, 'hour') else 12)
 
         # Ming Gong (Life Palace) position
@@ -158,9 +163,16 @@ class ZiWeiEngine:
 
         return max(0, min(100, round(score)))
 
-    def _approx_lunar_month(self, solar_month: int) -> int:
-        offset_map = {1:11,2:12,3:1,4:2,5:3,6:4,7:5,8:6,9:7,10:8,11:9,12:10}
-        return offset_map.get(solar_month, solar_month)
+    def _approx_lunar_month(self, solar_month: int, birth_year: int = None, birth_day: int = None) -> int:
+        """v6.2: Uses Gao Ping algorithm instead of static approximation."""
+        if birth_year is not None and birth_day is not None:
+            try:
+                return get_lunar_month_for_ziwei(birth_year, solar_month, birth_day)
+            except Exception:
+                pass # fallback to approximation below
+        # v6.1 fallback approximation (used only if exact calc fails)
+        offset = {1:11,2:12,3:1,4:2,5:3,6:4,7:5,8:6,9:7,10:8,11:9,12:10}
+        return offset.get(solar_month, solar_month)
 
     def _get_hour_branch(self, hour: int) -> str:
         return BRANCHES[((hour + 1) // 2) % 12]

@@ -12,6 +12,7 @@ from ..engines.ziwei_engine import ZiWeiEngine
 from ..engines.fengshui_engine import FengShuiEngine
 from ..engines.liuyao_engine import LiuYaoEngine
 from ..engines.almanac_engine import AlmanacEngine
+from ..engines.fibonacci_engine import FibonacciEngine
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,7 @@ class EnergyService:
         self.fengshui  = FengShuiEngine()
         self.liuyao    = LiuYaoEngine()
         self.almanac   = AlmanacEngine()
+        self.fibonacci = FibonacciEngine()
 
     def calculate_full_energy(self, profile: Any, current_dt: Optional[datetime] = None) -> Dict:
         if current_dt is None:
@@ -116,6 +118,23 @@ class EnergyService:
         )
         consensus_score = max(0, min(100, round(raw_consensus + almanac_modifier)))
 
+        # ── Fibonacci Integration (v6.2) ─────────────
+        engine_scores_dict = {
+            'bazi': bazi_score,
+            'ziwei': ziwei_score,
+            'qimen': qimen_score,
+            'fengshui': fengshui_score,
+            'liuyao': liuyao_score,
+        }
+        useful_god = bazi_chart.get("useful_god", "Earth") if bazi_chart else "Earth"
+        fibonacci_result = self.fibonacci.full_fibonacci_analysis(
+            energy_score = consensus_score,
+            dominant_element = useful_god,
+            engine_scores = engine_scores_dict,
+        )
+        fib_bonus = fibonacci_result.get('fibonacci_bonus', 0)
+        consensus_score = max(0, min(100, consensus_score + fib_bonus))
+
         # ── Veto checks (override score) ─────────────
         veto = self._check_veto(almanac_chart, bazi_chart, qimen_chart)
         if veto["is_vetoed"]:
@@ -133,6 +152,8 @@ class EnergyService:
 
         return {
             "consensus_score": consensus_score,
+            "fibonacci": fibonacci_result,
+            "fibonacci_bonus": fib_bonus,
             "signal":          signal,
             "trend":           trend,
             "veto":            veto,
