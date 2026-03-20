@@ -4,6 +4,7 @@
 
 from datetime import datetime, time
 from typing import Dict, List, Any
+import hashlib as _hashlib
 
 BRANCHES       = ["子","丑","寅","卯","辰","巳","午","未","申","酉","戌","亥"]
 BRANCH_ELEMENTS= {"子":"Water","丑":"Earth","寅":"Wood","卯":"Wood","辰":"Earth",
@@ -59,6 +60,12 @@ CLASH_MAP = {"子":"午","午":"子","丑":"未","未":"丑","寅":"申","申":"
 class LiuYaoEngine:
     """Liu Yao (六爻) Engine — I Ching Six Lines Divination"""
 
+    def _make_seed(self, dt, user_id='', intent='') -> int:
+        """v6.2: Multi-source seed for Liu Yao — less deterministic."""
+        raw = f"{dt.strftime('%Y%m%d%H')}_{user_id[:8]}_{intent}"
+        h = _hashlib.md5(raw.encode()).hexdigest()
+        return int(h[:8], 16)  # 32-bit int from MD5
+
     def cast_hexagram(self, query_date: datetime, query_time) -> Dict:
         # Deterministic seed dari timestamp
         if isinstance(query_time, datetime):
@@ -69,7 +76,7 @@ class LiuYaoEngine:
         else:
             qt = query_date
 
-        seed = int(qt.timestamp() * 1000) % (2**32)
+        seed = self._make_seed(qt, user_id='', intent='liuyao')
 
         # Simulate 6 coin tosses (each line: 6=old yin, 7=yang, 8=yin, 9=old yang)
         lines = []

@@ -39,6 +39,12 @@ class User(Base):
                                    cascade="all, delete-orphan")
     trade_logs     = relationship("TradeLog", back_populates="user",
                                    cascade="all, delete-orphan")
+    watchlist_items = relationship(
+        'UserWatchlist',
+        back_populates='user',
+        foreign_keys='UserWatchlist.user_id',
+        cascade='all, delete-orphan'
+    )
 
     def __repr__(self):
         return f"<User {self.email} [{self.role}]>"

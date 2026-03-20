@@ -1,0 +1,32 @@
+[
+  {"symbol": "SPX",   "name": "S&P 500 Index",        "ipo_date": "1957-03-04", "sector": "Global Index",  "exchange": "NYSE",    "element": "Metal", "is_global_index": true},
+  {"symbol": "HSI",   "name": "Hang Seng Index",       "ipo_date": "1969-11-24", "sector": "Global Index",  "exchange": "HKEX",    "element": "Water", "is_global_index": true},
+  {"symbol": "IDX",   "name": "IHSG Indonesia",        "ipo_date": "1977-08-10", "sector": "Global Index",  "exchange": "IDX",     "element": "Wood",  "is_global_index": true},
+  {"symbol": "IXIC",  "name": "Nasdaq Composite",      "ipo_date": "1971-02-05", "sector": "Global Index",  "exchange": "NASDAQ",  "element": "Earth", "is_global_index": true},
+  {"symbol": "DXY",   "name": "US Dollar Index",       "ipo_date": "1973-01-01", "sector": "Global Index",  "exchange": "ICE",     "element": "Fire",  "is_global_index": true},
+  {"symbol": "BTC",   "name": "Bitcoin",               "ipo_date": "2009-01-03", "sector": "Crypto",        "exchange": "CRYPTO",  "element": "Fire",  "is_global_index": true},
+
+  {"symbol": "BBRI",  "name": "Bank BRI",              "ipo_date": "2003-11-10", "sector": "Banking",       "exchange": "IDX",     "element": "Metal", "is_global_index": false},
+  {"symbol": "BBCA",  "name": "Bank BCA",              "ipo_date": "2000-05-31", "sector": "Banking",       "exchange": "IDX",     "element": "Water", "is_global_index": false},
+  {"symbol": "BMRI",  "name": "Bank Mandiri",          "ipo_date": "2003-07-14", "sector": "Banking",       "exchange": "IDX",     "element": "Water", "is_global_index": false},
+  {"symbol": "TLKM",  "name": "Telkom Indonesia",      "ipo_date": "1995-11-14", "sector": "Telecom",       "exchange": "IDX",     "element": "Fire",  "is_global_index": false},
+  {"symbol": "GOTO",  "name": "GoTo Group",            "ipo_date": "2022-04-11", "sector": "Technology",    "exchange": "IDX",     "element": "Wood",  "is_global_index": false},
+  {"symbol": "ANTM",  "name": "Aneka Tambang",         "ipo_date": "1997-11-27", "sector": "Mining",        "exchange": "IDX",     "element": "Water", "is_global_index": false},
+  {"symbol": "BSDE",  "name": "BSD City",              "ipo_date": "2008-06-06", "sector": "Property",      "exchange": "IDX",     "element": "Metal", "is_global_index": false},
+  {"symbol": "PGAS",  "name": "PGN",                   "ipo_date": "2003-12-15", "sector": "Energy",        "exchange": "IDX",     "element": "Earth", "is_global_index": false},
+  {"symbol": "ICBP",  "name": "Indofood CBP",          "ipo_date": "2010-10-07", "sector": "F&B",           "exchange": "IDX",     "element": "Fire",  "is_global_index": false},
+  {"symbol": "ADRO",  "name": "Adaro Energy",          "ipo_date": "2008-07-16", "sector": "Coal",          "exchange": "IDX",     "element": "Fire",  "is_global_index": false},
+  {"symbol": "ASII",  "name": "Astra International",   "ipo_date": "1990-04-04", "sector": "Automotive",    "exchange": "IDX",     "element": "Metal", "is_global_index": false},
+  {"symbol": "INCO",  "name": "Vale Indonesia",        "ipo_date": "1990-01-16", "sector": "Mining",        "exchange": "IDX",     "element": "Metal", "is_global_index": false},
+  {"symbol": "PTBA",  "name": "Bukit Asam",            "ipo_date": "2002-12-23", "sector": "Coal",          "exchange": "IDX",     "element": "Water", "is_global_index": false},
+  {"symbol": "AALI",  "name": "Astra Agro Lestari",   "ipo_date": "1997-12-09", "sector": "Agriculture",   "exchange": "IDX",     "element": "Water", "is_global_index": false},
+  {"symbol": "CTRA",  "name": "Ciputra Development",  "ipo_date": "1994-03-28", "sector": "Property",      "exchange": "IDX",     "element": "Earth", "is_global_index": false},
+
+  {"symbol": "NVDA",  "name": "NVIDIA Corp",           "ipo_date": "1999-01-22", "sector": "Technology",    "exchange": "NASDAQ",  "element": "Wood",  "is_global_index": false},
+  {"symbol": "AAPL",  "name": "Apple Inc",             "ipo_date": "1980-12-12", "sector": "Technology",    "exchange": "NASDAQ",  "element": "Metal", "is_global_index": false},
+  {"symbol": "TSLA",  "name": "Tesla Inc",             "ipo_date": "2010-06-29", "sector": "EV/Tech",       "exchange": "NASDAQ",  "element": "Wood",  "is_global_index": false},
+  {"symbol": "MSFT",  "name": "Microsoft Corp",        "ipo_date": "1986-03-13", "sector": "Technology",    "exchange": "NASDAQ",  "element": "Fire",  "is_global_index": false},
+  {"symbol": "ETH",   "name": "Ethereum",              "ipo_date": "2015-07-30", "sector": "Crypto",        "exchange": "CRYPTO",  "element": "Wood",  "is_global_index": false},
+  {"symbol": "XAU",   "name": "Gold Spot",             "ipo_date": "1971-08-15", "sector": "Commodity",     "exchange": "FOREX",   "element": "Metal", "is_global_index": false},
+  {"symbol": "USOIL", "name": "WTI Crude Oil",         "ipo_date": "1984-01-02", "sector": "Commodity",     "exchange": "CME",     "element": "Wood",  "is_global_index": false}
+]

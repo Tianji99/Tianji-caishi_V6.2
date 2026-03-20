@@ -40,6 +40,18 @@ BELT_BY_BRANCH = {
 CLASH_MAP = {"子":"午","午":"子","丑":"未","未":"丑","寅":"申","申":"寅",
              "卯":"酉","酉":"卯","辰":"戌","戌":"辰","巳":"亥","亥":"巳"}
 
+# 28 Lunar Mansions (二十八宿) — v6.2
+LUNAR_MANSIONS_QUALITY = {
+    '角': 'good', '亢': 'neutral', '氐': 'good', '房': 'good',
+    '心': 'good', '尾': 'good', '箕': 'good', '斗': 'neutral',
+    '牛': 'neutral', '女': 'neutral', '虛': 'bad', '危': 'bad',
+    '室': 'good', '壁': 'good', '奎': 'neutral', '婁': 'good',
+    '胃': 'neutral', '昂': 'neutral', '畢': 'good', '觜': 'neutral',
+    '參': 'neutral', '井': 'good', '鬼': 'bad', '柳': 'bad',
+    '星': 'neutral', '張': 'good', '翼': 'bad', '軫': 'neutral',
+}
+LUNAR_MANSION_LIST = list(LUNAR_MANSIONS_QUALITY.keys())
+
 STEMS = ["甲","乙","丙","丁","戊","己","庚","辛","壬","癸"]
 
 
@@ -126,3 +138,18 @@ class AlmanacEngine:
             "午":"N","未":"W","申":"S","酉":"E","戌":"N","亥":"W"
         }
         return sha_map.get(day_branch, "N")
+
+    def get_lunar_mansion(self, jdn: int) -> dict:
+        """Get the Lunar Mansion (二十八宿) for a given Julian Day Number."""
+        # Reference: JDN 2451545 (Jan 1.5 2000) = mansion index 10 (虛)
+        ref_jdn = 2451545
+        idx = ((jdn - ref_jdn) % 28 + 28) % 28
+        mansion = LUNAR_MANSION_LIST[idx]
+        quality = LUNAR_MANSIONS_QUALITY[mansion]
+        return {
+            'mansion': mansion,
+            'quality': quality,
+            'trading_note': {'good':'Favorable for trading',
+                             'neutral':'Neutral',
+                             'bad':'Avoid trading'}[quality]
+        }

@@ -17,6 +17,8 @@ const routes = [
       { path: 'education', name: 'Education', component: () => import('@/views/EducationView.vue') },
       { path: 'settings',  name: 'Settings',  component: () => import('@/views/SettingsView.vue') },
       { path: 'report',    name: 'Report',    component: () => import('@/views/ReportView.vue') },
+      { path: 'watchlist', name: 'Watchlist', component: () => import('@/views/WatchlistView.vue') },
+      { path: 'timing',    name: 'Timing',    component: () => import('@/views/TimingView.vue') },
     ],
   },
   { path: '/login',    name: 'Login',    component: () => import('@/views/LoginView.vue') },

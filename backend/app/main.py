@@ -7,7 +7,7 @@ import time
 
 from .config import settings
 from .database import init_db
-from .routers import auth, energy, profile, user, market, analytics, risk, report, almanac
+from .routers import auth, energy, profile, user, market, analytics, risk, report, almanac, watchlist as watchlist_router, market_cosmic as market_cosmic_router
 
 # ── Logging ──────────────────────────────────────────────────────
 logging.basicConfig(
@@ -94,5 +94,7 @@ app.include_router(analytics.router, prefix=PREFIX)
 app.include_router(risk.router,      prefix=PREFIX)
 app.include_router(report.router,    prefix=PREFIX)
 app.include_router(almanac.router,   prefix=PREFIX)
+app.include_router(watchlist_router.router,   prefix=PREFIX)
+app.include_router(market_cosmic_router.router, prefix=PREFIX)
 
 logger.info(f"All routers registered under {PREFIX}")
