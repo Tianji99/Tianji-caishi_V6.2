@@ -7,6 +7,10 @@ import time
 
 from .config import settings
 from .database import init_db
+from .routers import market_data as market_data_router
+from .routers import timing_forecast as timing_router
+from .routers import backtest as backtest_router
+from .routers import ai_analyst as ai_analyst_router
 from .routers import auth, energy, profile, user, market, analytics, risk, report, almanac, watchlist as watchlist_router, market_cosmic as market_cosmic_router
 
 # ── Logging ──────────────────────────────────────────────────────
@@ -98,3 +102,8 @@ app.include_router(watchlist_router.router,   prefix=PREFIX)
 app.include_router(market_cosmic_router.router, prefix=PREFIX)
 
 logger.info(f"All routers registered under {PREFIX}")
+
+app.include_router(ai_analyst_router.router, prefix=PREFIX)
+app.include_router(backtest_router.router,   prefix=PREFIX)
+app.include_router(timing_router.router,     prefix=PREFIX)
+app.include_router(market_data_router.router,prefix=PREFIX)

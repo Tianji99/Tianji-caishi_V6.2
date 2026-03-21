@@ -2,480 +2,356 @@
   <div class="timing-view fade-in">
     <div class="tv-header">
       <h2>⏱ Timing Intelligence</h2>
-      <p class="tv-sub">Reversal Map · Fibonacci Calendar · Time Oracle · SMC Confirmation</p>
+      <span class="tv-sub">Dua dimensi: Energi User × Kosmik Ticker</span>
+      <button class="btn btn-ghost btn-sm" @click="reloadAll" :disabled="timingStore.isLoading">
+        <span :class="{ spin: timingStore.isLoading }">⟳</span> Refresh
+      </button>
     </div>
 
-    <!-- 4-Panel Layout -->
-    <div class="timing-grid">
+    <!-- Tabs -->
+    <div class="tv-tabs">
+      <button v-for="t in tabs" :key="t.key"
+              class="tv-tab" :class="{ active: activeTab === t.key }"
+              @click="activeTab = t.key">
+        {{ t.icon }} {{ t.label }}
+      </button>
+    </div>
 
-      <!-- PANEL 1: 7-Day Energy Calendar -->
-      <div class="card timing-panel panel-calendar">
-        <div class="panel-header">
-          <span>📅 7-Day Energy Forecast</span>
-          <span class="panel-sub">Ba Zi Day Pillar × Almanac</span>
-        </div>
-        <div class="calendar-strip" v-if="calendarDays.length">
-          <div v-for="day in calendarDays" :key="day.date"
-               class="cal-day" :class="dayTier(day.score)">
-            <div class="cal-weekday">{{ day.weekday }}</div>
-            <div class="cal-date">{{ day.day }}/{{ day.month }}</div>
-            <div class="cal-score">{{ day.score }}</div>
-            <div class="cal-bar-wrap">
-              <div class="cal-bar" :style="{ height: day.score + '%' }" :class="dayTier(day.score)" />
-            </div>
-            <div class="cal-label">{{ shortLabel(day.score) }}</div>
-            <div class="cal-pillar" :title="day.day_branch">{{ day.day_stem }}{{ day.day_branch }}</div>
+    <!-- TAB 1: USER TIMING -->
+    <div v-if="activeTab === 'user'" class="tv-panel fade-in">
+
+      <!-- Best hours today -->
+      <div class="best-hours card">
+        <div class="bh-title">🕐 Best 2H Window Hari Ini</div>
+        <div v-if="bestHours.length" class="bh-grid">
+          <div v-for="(win, i) in bestHours" :key="i"
+               class="bh-window" :class="{ best: i === 0 }">
+            <span class="bh-icon">{{ i === 0 ? '⭐' : '🕐' }}</span>
+            <span class="bh-time">{{ win }}</span>
+            <span v-if="i === 0" class="bh-badge">Terbaik</span>
           </div>
         </div>
-        <div v-else class="panel-loading">Menghitung...</div>
-
-        <!-- Best day highlight -->
-        <div class="best-day-row" v-if="bestDay">
-          <span class="best-label">🌟 Hari Terbaik:</span>
-          <strong>{{ bestDay.weekday }} {{ bestDay.day }}/{{ bestDay.month }}</strong>
-          <span class="best-score">Score: {{ bestDay.score }}</span>
-        </div>
+        <p v-else class="text-dim text-sm">Memuat data Qi Men...</p>
       </div>
 
-      <!-- PANEL 2: Fibonacci Energy Chart -->
-      <div class="card timing-panel panel-fibonacci">
-        <div class="panel-header">
-          <span>φ Fibonacci Energy Zones</span>
-          <span class="panel-sub">Current Score vs Zone Levels</span>
+      <!-- 7-day forecast -->
+      <div class="forecast-section">
+        <div class="fs-title">📅 7-Day Energy Forecast</div>
+        <div v-if="timingStore.isLoading" class="forecast-skel">
+          <div v-for="i in 7" :key="i" class="fc-skel-item" />
+        </div>
+        <div v-else-if="timingStore.hasForecast" class="forecast-strip">
+          <div v-for="day in timingStore.forecastDays.slice(0,7)" :key="day.date"
+               class="fc-day" :class="[`zone-${day.zone}`, { veto: day.is_veto, today: isToday(day.date), best: isBestDay(day) }]"
+               @click="selectedDay = selectedDay?.date === day.date ? null : day">
+            <span class="fc-weekday">{{ day.day_name }}</span>
+            <span class="fc-num">{{ day.day_num }}</span>
+            <div class="fc-score-ring">
+              <svg viewBox="0 0 44 44" class="fc-ring">
+                <circle cx="22" cy="22" r="18" fill="none" stroke="var(--surface2)" stroke-width="4"/>
+                <circle cx="22" cy="22" r="18" fill="none"
+                        :stroke="zoneColor(day.zone)" stroke-width="4"
+                        stroke-linecap="round"
+                        :stroke-dasharray="113"
+                        :stroke-dashoffset="113 * (1 - day.score/100)"
+                        transform="rotate(-90 22 22)"
+                        style="transition:stroke-dashoffset .5s ease"/>
+                <text x="22" y="27" text-anchor="middle" font-size="11" font-weight="700"
+                      :fill="zoneColor(day.zone)" font-family="Inter,sans-serif">
+                  {{ day.is_veto ? '⛔' : day.score }}
+                </text>
+              </svg>
+            </div>
+            <span class="fc-officer cn text-xs">{{ day.day_officer }}</span>
+            <span v-if="day.is_veto" class="fc-veto-tag">VETO</span>
+            <span v-if="isBestDay(day)" class="fc-best-star">★</span>
+          </div>
         </div>
 
-        <!-- Zone visualization -->
-        <div class="fib-zone-visual" v-if="fibZoneData">
-          <div v-for="zone in fibZones" :key="zone.key"
-               class="fib-zone-row" :class="{ active: isActiveZone(zone) }">
-            <span class="fzr-level">{{ zone.hi }}%</span>
-            <div class="fzr-bar-wrap">
-              <div class="fzr-bar" :style="{ background: zone.color + '33', borderColor: zone.color + '88' }">
-                <span class="fzr-label">{{ zone.label }}</span>
-                <!-- Score indicator dot -->
-                <div v-if="isActiveZone(zone)" class="score-dot"
-                     :style="{ left: scorePositionInZone(zone) + '%', background: zone.color }" />
+        <!-- Selected day detail -->
+        <Transition name="slide-up">
+          <div v-if="selectedDay" class="fc-detail card">
+            <div class="fcd-header">
+              <strong>{{ selectedDay.date }}</strong>
+              <span class="fcd-score" :class="`fib-${selectedDay.zone}`">{{ selectedDay.score }}/100</span>
+              <span class="fcd-zone">{{ zoneLabel(selectedDay.zone) }}</span>
+              <button @click="selectedDay = null" class="fcd-close">✕</button>
+            </div>
+            <div class="fcd-grid">
+              <div v-if="selectedDay.day_officer" class="fcd-item">
+                <span class="fcd-lbl">日神</span>
+                <span class="fcd-val cn">{{ selectedDay.day_officer }}</span>
+              </div>
+              <div v-if="selectedDay.qimen_gate" class="fcd-item">
+                <span class="fcd-lbl">奇門 Gate</span>
+                <span class="fcd-val cn">{{ selectedDay.qimen_gate }}</span>
+              </div>
+              <div v-if="selectedDay.best_hours?.length" class="fcd-item">
+                <span class="fcd-lbl">Best Hours</span>
+                <span class="fcd-val">{{ selectedDay.best_hours.join(', ') }}</span>
+              </div>
+              <div class="fcd-item">
+                <span class="fcd-lbl">Ba Zi</span>
+                <span class="fcd-val">{{ selectedDay.bazi_score }}</span>
+              </div>
+              <div class="fcd-item">
+                <span class="fcd-lbl">Qi Men</span>
+                <span class="fcd-val">{{ selectedDay.qimen_score }}</span>
               </div>
             </div>
-            <span class="fzr-signal" :class="zone.signal.toLowerCase()">{{ zone.signal }}</span>
+            <p v-if="selectedDay.is_veto" class="fcd-veto-msg">
+              ⛔ Hari VETO — hindari open posisi baru. Tunggu hari berikutnya.
+            </p>
           </div>
-          <div class="fzr-level-bottom">0%</div>
-        </div>
+        </Transition>
+      </div>
 
-        <!-- Transition alert -->
-        <div class="transition-alert" v-if="transitionSignal" :class="transitionSignal.direction.toLowerCase()">
-          <strong>{{ transitionSignal.signal }}</strong>
-          <span>{{ transitionSignal.from_zone }} → {{ transitionSignal.to_zone }}</span>
-        </div>
+      <!-- Monthly heatmap -->
+      <MonthlyEnergyHeatmap />
 
-        <!-- FEMO gauge -->
-        <div class="femo-section" v-if="femoData">
-          <div class="femo-header">
-            <span>FEMO Oscillator</span>
-            <span class="femo-val-badge" :class="femoData.femo >= 0 ? 'positive' : 'negative'">
-              {{ femoData.femo >= 0 ? '+' : '' }}{{ femoData.femo }}
+      <!-- Da Yun info -->
+      <div v-if="dayunData" class="dayun-card card">
+        <div class="dy-title">🌊 Da Yun Saat Ini</div>
+        <div class="dy-content">
+          <div class="dy-stem cn">{{ dayunData.stem }}</div>
+          <div class="dy-info">
+            <span class="dy-element" :class="`elem-${dayunData.element?.toLowerCase()}`">
+              {{ dayunData.element }}
             </span>
-          </div>
-          <div class="femo-track">
-            <div class="femo-fill"
-                 :style="{
-                   width: Math.abs(femoData.femo) + '%',
-                   background: femoData.femo >= 0 ? '#22c55e' : '#ef4444',
-                   marginLeft: femoData.femo >= 0 ? '50%' : (50 + femoData.femo) + '%'
-                 }" />
-            <div class="femo-center-line" />
-          </div>
-          <p class="femo-interp">{{ femoData.interpretation }}</p>
-          <p v-if="femoData.divergence" class="femo-divergence">⚠ {{ femoData.divergence }}</p>
-        </div>
-      </div>
-
-      <!-- PANEL 3: Time Oracle — Countdown to Next Shift -->
-      <div class="card timing-panel panel-oracle">
-        <div class="panel-header">
-          <span>⏰ Time Oracle</span>
-          <span class="panel-sub">Next energy window countdown</span>
-        </div>
-
-        <div class="time-oracle-grid">
-          <div v-for="window in timeWindows" :key="window.label" class="tw-item">
-            <div class="tw-label">{{ window.label }}</div>
-            <div class="tw-countdown">{{ window.countdown }}</div>
-            <div class="tw-next">{{ window.nextEvent }}</div>
-            <div class="tw-quality" :class="window.qualityClass">{{ window.quality }}</div>
-          </div>
-        </div>
-
-        <!-- SMC Reversal conditions -->
-        <div class="reversal-conditions">
-          <div class="rc-title">Reversal Conditions</div>
-          <div v-for="cond in reversalConditions" :key="cond.label"
-               class="rc-row" :class="cond.met ? 'met' : 'unmet'">
-            <span class="rc-icon">{{ cond.met ? '✓' : '○' }}</span>
-            <span class="rc-label">{{ cond.label }}</span>
-            <span class="rc-detail">{{ cond.detail }}</span>
-          </div>
-          <div class="rc-summary" :class="metCount >= 3 ? 'confirmed' : 'pending'">
-            {{ metCount }}/4 conditions met —
-            <strong>{{ metCount >= 3 ? 'REVERSAL LIKELY' : 'WAIT FOR CONFIRMATION' }}</strong>
+            <span class="dy-period">Periode: {{ dayunData.start }} – {{ dayunData.end }}</span>
+            <span class="dy-theme">{{ dayunData.theme }}</span>
           </div>
         </div>
       </div>
+    </div>
 
-      <!-- PANEL 4: SMC Energy Confirmation -->
-      <div class="card timing-panel panel-smc">
-        <div class="panel-header">
-          <span>📐 SMC + Energy Confirmation</span>
-          <span class="panel-sub">Order Block × Elliott Wave × Energy</span>
-        </div>
-
-        <!-- Input form -->
-        <div class="smc-form">
-          <div class="smc-form-row">
-            <label>EW Phase</label>
-            <select v-model="smcInput.ewPhase" class="smc-select">
-              <option v-for="p in ewPhases" :key="p.value" :value="p.value">{{ p.label }}</option>
-            </select>
-          </div>
-          <div class="smc-form-row">
-            <label>SMC Setup</label>
-            <select v-model="smcInput.smcSetup" class="smc-select">
-              <option value="ob_bullish">OB Bullish (demand zone)</option>
-              <option value="ob_bearish">OB Bearish (supply zone)</option>
-              <option value="bos_up">BOS Upside (break of structure)</option>
-              <option value="choch">CHoCH (change of character)</option>
-              <option value="liquidity_sweep">Liquidity sweep</option>
-            </select>
-          </div>
-          <div class="smc-form-row">
-            <label>Qi Men Gate</label>
-            <select v-model="smcInput.qimenGate" class="smc-select">
-              <option value="生門">生門 (Birth Gate)</option>
-              <option value="開門">開門 (Open Gate)</option>
-              <option value="休門">休門 (Rest Gate)</option>
-              <option value="景門">景門 (View Gate)</option>
-              <option value="傷門">傷門 (Injury Gate)</option>
-              <option value="杜門">杜門 (Block Gate)</option>
-              <option value="死門">死門 (Death Gate)</option>
-              <option value="驚門">驚門 (Alarm Gate)</option>
-            </select>
-          </div>
-          <div class="smc-form-row">
-            <label>Current Energy</label>
-            <span class="smc-energy-val">{{ energyScore }}</span>
-          </div>
-          <button class="btn btn-primary" style="width:100%" @click="calcSmcConfirmation">
-            Calculate Confidence
+    <!-- TAB 2: TICKER TIMING -->
+    <div v-if="activeTab === 'ticker'" class="tv-panel fade-in">
+      <!-- Ticker selector -->
+      <div class="ticker-selector card">
+        <label>Pilih Ticker:</label>
+        <div class="ts-list">
+          <button v-for="sym in watchlistSymbols" :key="sym"
+                  class="ts-btn" :class="{ active: selectedTicker === sym }"
+                  @click="selectTicker(sym)">
+            {{ sym }}
           </button>
         </div>
+      </div>
 
-        <!-- SMC Result -->
-        <div class="smc-result" v-if="smcResult">
-          <div class="smc-confidence" :class="smcResult.tier">
-            {{ smcResult.confidence }}%
+      <!-- Ticker forecast -->
+      <div v-if="selectedTicker">
+        <div v-if="timingStore.tickerLoading[selectedTicker]" class="tv-loading">
+          <span class="spin">⟳</span> Menghitung kosmik {{ selectedTicker }}...
+        </div>
+        <div v-else-if="tickerData" class="ticker-forecast-wrap">
+          <div class="tf-header">
+            <span class="tf-sym">{{ tickerData.symbol }}</span>
+            <span class="tf-name text-dim">{{ tickerData.name }}</span>
+            <span class="elem cn" :class="`elem-${tickerData.element?.toLowerCase()}`">
+              {{ elChar(tickerData.element) }}
+            </span>
           </div>
-          <p class="smc-label">{{ smcResult.label }}</p>
-          <p class="smc-action">{{ smcResult.action }}</p>
-          <div class="smc-detail-rows">
-            <div v-for="d in smcResult.details" :key="d.factor" class="smc-detail-row">
-              <span>{{ d.factor }}</span>
-              <div class="smc-detail-bar-wrap">
-                <div class="smc-detail-bar" :style="{ width: d.score+'%' }" />
-              </div>
-              <span>{{ d.score }}</span>
+          <div class="ticker-strip">
+            <div v-for="d in tickerData.forecast" :key="d.date"
+                 class="ts-day" :class="`zone-${d.zone}`">
+              <span class="ts-dn">{{ d.day_name }}</span>
+              <span class="ts-num">{{ new Date(d.date).getDate() }}</span>
+              <span class="ts-score" :style="{ color: zoneColor(d.zone) }">{{ d.cosmic_score }}</span>
             </div>
+          </div>
+          <div class="tf-best">
+            🎯 Terbaik: <strong>{{ tickerData.best_day?.day_name }}</strong>
+            ({{ tickerData.best_day?.date }}) — Score {{ tickerData.best_day?.cosmic_score }}
           </div>
         </div>
       </div>
+    </div>
 
-    </div><!-- end timing-grid -->
+    <!-- TAB 3: INTERSECTION MATRIX -->
+    <div v-if="activeTab === 'matrix'" class="tv-panel fade-in">
+      <UserXTickerMatrix />
+      <AiAnalystBanner context="timing" :context-data="aiData" />
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { useMarketCosmicStore } from '@/stores/marketCosmic.js'
+import { useTimingStore } from '@/stores/timingStore.js'
 import { useEnergyStore } from '@/stores/energy.js'
+import { useWatchlistStore } from '@/stores/watchlist.js'
+import MonthlyEnergyHeatmap from '@/components/timing/MonthlyEnergyHeatmap.vue'
+import UserXTickerMatrix from '@/components/timing/UserXTickerMatrix.vue'
+import AiAnalystBanner from '@/components/ai/AiAnalystBanner.vue'
 
-const mcStore     = useMarketCosmicStore()
-const energyStore = useEnergyStore()
+const timingStore   = useTimingStore()
+const energyStore   = useEnergyStore()
+const watchlistStore= useWatchlistStore()
 
-const energyScore = computed(() => energyStore.consensusScore || 50)
+const activeTab    = ref('user')
+const selectedDay  = ref(null)
+const selectedTicker = ref(null)
 
-// Panel 1 — Calendar data (computed from Ba Zi day pillars)
-const calendarDays = ref([])
-const bestDay      = computed(() => calendarDays.value.reduce(
-  (best, d) => (!best || d.score > best.score ? d : best), null
-))
-
-// Panel 2 — Fibonacci
-const fibZoneData    = computed(() => mcStore.fibZone)
-const transitionSignal = computed(() => mcStore.transition)
-const femoData       = computed(() => mcStore.femo)
-
-const fibZones = [
-  { key:'F786_100', label:'Peak Zone', hi:100, lo:78.6, color:'#EF4444', signal:'REDUCE' },
-  { key:'F618_786', label:'Golden Zone φ', hi:78.6, lo:61.8, color:'#D4AF37', signal:'BUY' },
-  { key:'F500_618', label:'Momentum Building', hi:61.8, lo:50, color:'#3B82F6', signal:'SCALE_IN' },
-  { key:'F382_500', label:'Neutral Zone', hi:50, lo:38.2, color:'#6B7280', signal:'HOLD' },
-  { key:'F236_382', label:'Recovery Zone', hi:38.2, lo:23.6, color:'#F59E0B', signal:'SELECTIVE_BUY' },
-  { key:'F0_236',   label:'Deep Value Zone', hi:23.6, lo:0, color:'#E24B4A', signal:'ACCUMULATE' },
-]
-const isActiveZone = zone => {
-  const s = energyScore.value
-  return s >= zone.lo && s <= zone.hi
-}
-const scorePositionInZone = zone => {
-  const s = energyScore.value
-  if (s < zone.lo || s > zone.hi) return 50
-  return ((s - zone.lo) / (zone.hi - zone.lo)) * 100
-}
-
-// Panel 3 — Time Windows
-const timeWindows = computed(() => {
-  const now = new Date()
-  const nextHour = new Date(now)
-  nextHour.setHours(now.getHours() + 2, 0, 0, 0)
-  const nextDay  = new Date(now)
-  nextDay.setDate(now.getDate() + 1)
-  nextDay.setHours(0, 0, 0, 0)
-  const diff2H  = Math.round((nextHour - now) / 60000)
-  const diffDay = Math.round((nextDay - now) / 60000)
-  return [
-    { label:'2H Qi Men', countdown: `${diff2H}m`, nextEvent: 'Gate shift', quality: energyScore.value >= 61.8 ? '生門' : '休門', qualityClass: energyScore.value >= 61.8 ? 'good' : 'neutral' },
-    { label:'Day Pillar', countdown: `${Math.floor(diffDay/60)}H ${diffDay%60}m`, nextEvent: 'Tomorrow', quality: energyStore.signal?.label || 'HOLD', qualityClass: energyScore.value >= 61.8 ? 'good' : 'neutral' },
-    { label:'Weekly', countdown: `${7-now.getDay()} days`, nextEvent: 'Next week', quality: 'Monitor', qualityClass: 'neutral' },
-  ]
-})
-
-// Reversal conditions
-const reversalConditions = computed(() => {
-  const score = energyScore.value
-  return [
-    {
-      label: '1. Energy Cycle',
-      met: score < 38.2 || score > 78.6,
-      detail: score < 38.2 ? `Score ${score} — in Deep/Recovery zone` : score > 78.6 ? `Score ${score} — Peak zone` : `Score ${score} — mid range`
-    },
-    {
-      label: '2. Time Fibonacci',
-      met: false,  // requires manual input
-      detail: 'Check confluence dates in Time Fibonacci panel'
-    },
-    {
-      label: '3. SMC Structure',
-      met: smcInput.value.smcSetup !== '',
-      detail: smcInput.value.smcSetup || 'No SMC setup entered yet'
-    },
-    {
-      label: '4. Qi Men Gate',
-      met: ['生門','開門'].includes(smcInput.value.qimenGate),
-      detail: smcInput.value.qimenGate || 'No gate selected'
-    },
-  ]
-})
-const metCount = computed(() => reversalConditions.value.filter(c => c.met).length)
-
-// Panel 4 — SMC
-const smcInput  = ref({ ewPhase: 'wave3', smcSetup: 'ob_bullish', qimenGate: '生門' })
-const smcResult = ref(null)
-
-const ewPhases = [
-  { value:'wave1', label:'Wave 1 — First Impulse' },
-  { value:'wave2', label:'Wave 2 — Retracement' },
-  { value:'wave3', label:'Wave 3 — Strongest Impulse' },
-  { value:'wave4', label:'Wave 4 — Consolidation' },
-  { value:'wave5', label:'Wave 5 — Final Push' },
-  { value:'waveA', label:'Wave A — Correction Start' },
-  { value:'waveB', label:'Wave B — False Rally' },
-  { value:'waveC', label:'Wave C — Bottom' },
+const tabs = [
+  { key:'user',   icon:'👤', label:'Dimensi User' },
+  { key:'ticker', icon:'📈', label:'Dimensi Ticker' },
+  { key:'matrix', icon:'🔢', label:'Intersection Matrix' },
 ]
 
-function calcSmcConfirmation() {
-  const score = energyScore.value
-  const { ewPhase, smcSetup, qimenGate } = smcInput.value
+const EL_CHAR = { Wood:'木', Fire:'火', Earth:'土', Metal:'金', Water:'水' }
+const elChar = (el) => EL_CHAR[el] || '?'
 
-  // Energy zone score (0-100)
-  const energyZoneScore = score
+const ZONE_COLORS = {
+  deep_value:'#DC2626', recovery:'#F59E0B', neutral:'#4B5563',
+  momentum:'#2563EB', golden:'#C9A227', peak:'#EF4444'
+}
+const ZONE_LABELS = {
+  deep_value:'Deep Value', recovery:'Recovery', neutral:'Neutral',
+  momentum:'Momentum', golden:'Golden ★', peak:'Peak'
+}
+const zoneColor = (z) => ZONE_COLORS[z] || '#4B5563'
+const zoneLabel = (z) => ZONE_LABELS[z] || z
 
-  // EW phase alignment score
-  const EW_SCORES = { wave3: 90, wave1: 70, waveC: 85, wave2: 50, wave4: 55, wave5: 60, waveA: 30, waveB: 40 }
-  const ewScore = EW_SCORES[ewPhase] || 50
+const forecast     = computed(() => timingStore.forecastDays)
+const bestDay      = computed(() => timingStore.bestDay)
+const bestHours    = computed(() => {
+  const today = forecast.value[0]
+  return today?.best_hours || energyStore.qimenData?.best_windows || []
+})
+const dayunData    = computed(() => energyStore.baziData?.luck_pillars?.current)
 
-  // SMC setup score
-  const SMC_SCORES = { ob_bullish: 80, ob_bearish: 75, bos_up: 70, choch: 65, liquidity_sweep: 60 }
-  const smcScore = SMC_SCORES[smcSetup] || 50
+const watchlistSymbols = computed(() => watchlistStore.watchlist.map(w => w.symbol).slice(0,8))
+const tickerData       = computed(() => selectedTicker.value ? timingStore.tickerForecast[selectedTicker.value] : null)
 
-  // Qi Men gate score
-  const GATE_SCORES = { '生門': 90, '開門': 85, '景門': 70, '休門': 65, '傷門': 45, '杜門': 35, '死門': 20, '驚門': 30 }
-  const gateScore = GATE_SCORES[qimenGate] || 50
+const isToday   = (date) => date === new Date().toISOString().slice(0,10)
+const isBestDay = (day) => day.score === bestDay.value?.score && !day.is_veto
 
-  // Weighted confidence
-  const confidence = Math.round(
-    energyZoneScore * 0.30 + ewScore * 0.30 + smcScore * 0.25 + gateScore * 0.15
-  )
-
-  const tier = confidence >= 75 ? 'high' : confidence >= 55 ? 'medium' : 'low'
-  const labels = { high: '🟢 HIGH CONFIDENCE — Semua faktor selaras', medium: '🟡 MEDIUM — Beberapa konfirmasi kurang', low: '🔴 LOW — Tunggu lebih banyak konfirmasi' }
-  const actions = { high: 'Full position entry dengan stop loss normal', medium: 'Half position. Scale in jika konfirmasi muncul', low: 'Skip setup ini. Tidak ada edge yang cukup' }
-
-  smcResult.value = {
-    confidence, tier,
-    label:  labels[tier],
-    action: actions[tier],
-    details: [
-      { factor: 'Energy Zone', score: energyZoneScore },
-      { factor: 'EW Phase',    score: ewScore },
-      { factor: 'SMC Setup',   score: smcScore },
-      { factor: 'Qi Men Gate', score: gateScore },
-    ]
+function selectTicker(sym) {
+  selectedTicker.value = sym
+  if (!timingStore.tickerForecast[sym]) {
+    timingStore.fetchTickerForecast(sym)
   }
 }
 
-// Helper functions
-const dayTier = score => score >= 70 ? 'day-bull' : score >= 45 ? 'day-neutral' : 'day-bear'
-const shortLabel = score => score >= 70 ? 'GOOD' : score >= 45 ? 'OK' : 'WEAK'
+const aiData = computed(() => ({
+  best_day:       bestDay.value?.date,
+  best_day_score: bestDay.value?.score,
+  worst_day:      timingStore.worstDay?.date,
+  worst_day_score:timingStore.worstDay?.score,
+  best_hours:     bestHours.value.join(', '),
+  da_yun:         dayunData.value?.stem,
+  da_yun_element: dayunData.value?.element,
+  ticker_timing:  watchlistSymbols.value.slice(0,4)
+    .map(s => `${s}(${timingStore.tickerForecast[s]?.best_day?.cosmic_score || '?'})`)
+    .join(', '),
+  best_intersection: timingStore.bestIntersections[0]
+    ? `${timingStore.bestIntersections[0].symbol} ${timingStore.bestIntersections[0].day_name} (${timingStore.bestIntersections[0].confluence})` : '?',
+}))
 
-// Mock calendar data — in production, call /timing/calendar API
-function buildCalendarDays() {
-  const STEMS    = ['甲','乙','丙','丁','戊','己','庚','辛','壬','癸']
-  const BRANCHES = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥']
-  const WEEKDAYS = ['Min','Sen','Sel','Rab','Kam','Jum','Sab']
-  const today = new Date()
-  const result = []
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(today)
-    d.setDate(today.getDate() + i)
-    // Approximate day pillar index (simplified)
-    const jdn = Math.floor(d.getTime() / 86400000) + 2440588
-    const stemIdx   = ((jdn - 11) % 10 + 10) % 10
-    const branchIdx = ((jdn - 11) % 12 + 12) % 12
-    // Score: mix of stem element compatibility (simplified)
-    const base = 50 + Math.sin((jdn + 3) * 1.3) * 20 + Math.sin((jdn + 7) * 2.1) * 12
-    result.push({
-      date: d.toISOString().slice(0, 10),
-      day: d.getDate(),
-      month: d.getMonth() + 1,
-      weekday: WEEKDAYS[d.getDay()],
-      score: Math.round(Math.max(20, Math.min(95, base))),
-      day_stem:   STEMS[stemIdx],
-      day_branch: BRANCHES[branchIdx],
-    })
-  }
-  return result
+async function reloadAll() {
+  await timingStore.fetchAll(7)
+  if (selectedTicker.value) timingStore.fetchTickerForecast(selectedTicker.value)
 }
 
 onMounted(async () => {
-  calendarDays.value = buildCalendarDays()
-  await mcStore.fetchFibonacciAnalysis(energyScore.value, null)
+  await timingStore.fetchAll(7)
+  if (watchlistSymbols.value.length) selectedTicker.value = watchlistSymbols.value[0]
 })
 </script>
 
 <style scoped>
-.timing-view { max-width: 1200px; margin: 0 auto; padding: 20px; }
-.tv-header { margin-bottom: 20px; }
-.tv-header h2 { margin: 0 0 4px; }
-.tv-sub { color: var(--color-text2); font-size: 13px; margin: 0; }
-
-.timing-grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; gap: 16px; }
-@media (max-width: 900px) { .timing-grid { grid-template-columns: 1fr; } }
-
-.timing-panel { padding: 16px; }
-.panel-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; font-weight: 500; }
-.panel-sub { font-size: 11px; color: var(--color-text3); }
-
-/* Panel 1 Calendar */
-.calendar-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
-.cal-day { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: var(--radius-md); border: 1px solid var(--color-border); }
-.cal-day.day-bull { border-color: rgba(34,197,94,.4); background: rgba(34,197,94,.05); }
-.cal-day.day-bear { border-color: rgba(239,68,68,.3); background: rgba(239,68,68,.04); }
-.cal-weekday { font-size: 10px; color: var(--color-text3); }
-.cal-date { font-size: 12px; font-weight: 600; }
-.cal-score { font-size: 18px; font-weight: 600; }
-.cal-day.day-bull .cal-score { color: #22c55e; }
-.cal-day.day-bear .cal-score { color: #ef4444; }
-.cal-bar-wrap { width: 100%; height: 32px; background: var(--color-bg3); border-radius: 3px; display: flex; align-items: flex-end; overflow: hidden; }
-.cal-bar { width: 100%; border-radius: 3px 3px 0 0; transition: height .4s; }
-.cal-bar.day-bull { background: #22c55e; }
-.cal-bar.day-bear { background: #ef4444; }
-.cal-bar.day-neutral { background: var(--color-gold); }
-.cal-label  { font-size: 9px; font-weight: 600; }
-.cal-pillar { font-size: 11px; color: var(--color-text3); }
-.best-day-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 10px; background: rgba(212,175,55,.08); border-radius: var(--radius-md); font-size: 12px; }
-.best-label { color: var(--color-gold); font-weight: 500; }
-.best-score { margin-left: auto; color: var(--color-gold); font-weight: 600; }
-
-/* Panel 2 Fibonacci */
-.fib-zone-visual { display: flex; flex-direction: column-reverse; gap: 3px; }
-.fib-zone-row { display: flex; align-items: center; gap: 8px; font-size: 11px; }
-.fib-zone-row.active { background: rgba(255,255,255,.04); border-radius: 4px; padding: 2px 4px; }
-.fzr-level { width: 36px; text-align: right; color: var(--color-text3); }
-.fzr-bar-wrap { flex: 1; height: 22px; }
-.fzr-bar { height: 100%; border-radius: 4px; border: 1px solid; display: flex; align-items: center; padding: 0 8px; position: relative; overflow: visible; }
-.fzr-label { font-size: 10px; color: var(--color-text2); }
-.score-dot { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 10px; height: 10px; border-radius: 50%; border: 2px solid #fff; }
-.fzr-level-bottom { text-align: right; padding-right: 142px; color: var(--color-text3); font-size: 11px; }
-.fzr-signal { width: 64px; font-size: 10px; font-weight: 500; }
-.fzr-signal.buy, .fzr-signal.scale_in, .fzr-signal.accumulate, .fzr-signal.selective_buy { color: #22c55e; }
-.fzr-signal.reduce { color: #ef4444; }
-.fzr-signal.hold { color: var(--color-gold); }
-
-.transition-alert { margin-top: 10px; padding: 8px 12px; border-radius: var(--radius-md); font-size: 12px; display: flex; justify-content: space-between; }
-.transition-alert.up   { background: rgba(34,197,94,.1); border: 1px solid rgba(34,197,94,.3); }
-.transition-alert.down { background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.3); }
-
-.femo-section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--color-border); }
-.femo-header { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
-.femo-val-badge { font-weight: 600; padding: 2px 8px; border-radius: 8px; font-size: 12px; }
-.femo-val-badge.positive { background: rgba(34,197,94,.15); color: #22c55e; }
-.femo-val-badge.negative { background: rgba(239,68,68,.15); color: #ef4444; }
-.femo-track { height: 8px; background: var(--color-bg3); border-radius: 4px; position: relative; overflow: hidden; }
-.femo-fill { position: absolute; height: 100%; border-radius: 4px; }
-.femo-center-line { position: absolute; left: 50%; top: 0; width: 2px; height: 100%; background: var(--color-border); }
-.femo-interp { font-size: 11px; color: var(--color-text2); margin: 6px 0 0; }
-.femo-divergence { font-size: 11px; color: var(--color-amber); margin: 4px 0 0; }
-
-/* Panel 3 Time Oracle */
-.time-oracle-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
-.tw-item { background: var(--color-bg3); border-radius: var(--radius-md); padding: 10px; text-align: center; }
-.tw-label { font-size: 10px; color: var(--color-text3); text-transform: uppercase; }
-.tw-countdown { font-size: 20px; font-weight: 600; margin: 4px 0; }
-.tw-next { font-size: 11px; color: var(--color-text2); }
-.tw-quality { font-size: 12px; font-weight: 500; margin-top: 4px; }
-.tw-quality.good { color: #22c55e; }
-.tw-quality.neutral { color: var(--color-gold); }
-
-.reversal-conditions { border-top: 1px solid var(--color-border); padding-top: 12px; }
-.rc-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; color: var(--color-text2); }
-.rc-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 12px; border-bottom: 1px dashed var(--color-border); }
-.rc-icon { width: 16px; font-size: 13px; }
-.rc-row.met .rc-icon { color: #22c55e; }
-.rc-row.unmet .rc-icon { color: var(--color-text3); }
-.rc-label { width: 130px; font-weight: 500; }
-.rc-row.met .rc-label { color: #22c55e; }
-.rc-detail { font-size: 11px; color: var(--color-text3); flex: 1; }
-.rc-summary { margin-top: 10px; padding: 8px 12px; border-radius: var(--radius-md); font-size: 12px; text-align: center; }
-.rc-summary.confirmed { background: rgba(34,197,94,.1); border: 1px solid rgba(34,197,94,.3); color: #22c55e; }
-.rc-summary.pending   { background: rgba(107,114,128,.1); border: 1px solid var(--color-border); }
-
-/* Panel 4 SMC */
-.smc-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
-.smc-form-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-.smc-form-row label { width: 100px; color: var(--color-text2); }
-.smc-select { flex: 1; padding: 6px 8px; border-radius: var(--radius-md); border: 1px solid var(--color-border); background: var(--color-bg2); font-size: 12px; }
-.smc-energy-val { font-size: 22px; font-weight: 600; color: var(--color-gold); }
-
-.smc-result { border-top: 1px solid var(--color-border); padding-top: 14px; }
-.smc-confidence { font-size: 52px; font-weight: 700; text-align: center; }
-.smc-confidence.high   { color: #22c55e; }
-.smc-confidence.medium { color: var(--color-gold); }
-.smc-confidence.low    { color: #ef4444; }
-.smc-label  { text-align: center; font-size: 13px; font-weight: 500; margin: 4px 0; }
-.smc-action { text-align: center; font-size: 12px; color: var(--color-text2); }
-.smc-detail-rows { margin-top: 12px; display: flex; flex-direction: column; gap: 5px; }
-.smc-detail-row { display: flex; align-items: center; gap: 8px; font-size: 11px; }
-.smc-detail-row span:first-child { width: 80px; color: var(--color-text2); }
-.smc-detail-bar-wrap { flex: 1; height: 5px; background: var(--color-bg3); border-radius: 3px; overflow: hidden; }
-.smc-detail-bar { height: 100%; background: var(--color-gold); border-radius: 3px; }
-.panel-loading { text-align: center; padding: 20px; color: var(--color-text3); }
+.timing-view { display: flex; flex-direction: column; gap: 16px; }
+.tv-header   { display: flex; align-items: center; gap: 10px; }
+.tv-header h2 { font-size: 20px; font-weight: 600; flex: 1; }
+.tv-sub      { font-size: 12px; color: var(--text3); }
+.tv-tabs     { display: flex; gap: 4px; }
+.tv-tab      { display: flex; align-items: center; gap: 6px; padding: 9px 16px;
+               border-radius: var(--r-md); border: 1px solid var(--border);
+               background: var(--surface); color: var(--text2); cursor: pointer; transition: var(--t); }
+.tv-tab.active { background: var(--gold-bg); border-color: var(--gold); color: var(--gold); }
+.tv-panel    { display: flex; flex-direction: column; gap: 14px; }
+/* Best hours */
+.best-hours  { }
+.bh-title    { font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+.bh-grid     { display: flex; flex-wrap: wrap; gap: 8px; }
+.bh-window   {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 14px; border-radius: 20px;
+  border: 1px solid var(--border); background: var(--surface2);
+  font-size: 13px;
+}
+.bh-window.best { border-color: var(--gold); background: var(--gold-bg); }
+.bh-badge    { font-size: 11px; color: var(--gold); font-weight: 600; }
+/* Forecast strip */
+.fs-title    { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.forecast-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.fc-day      {
+  flex-shrink: 0; min-width: 68px;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 8px 6px; border-radius: var(--r-md);
+  border: 1px solid var(--border); background: var(--surface);
+  cursor: pointer; transition: var(--t); position: relative;
+}
+.fc-day:hover { transform: translateY(-2px); border-color: var(--border2); }
+.fc-day.today { border-color: var(--gold); border-width: 2px; }
+.fc-day.best  { box-shadow: 0 0 10px var(--gold-glow); }
+.fc-day.veto  { opacity: .5; }
+.fc-weekday  { font-size: 11px; color: var(--text3); }
+.fc-num      { font-size: 13px; font-weight: 600; }
+.fc-ring     { width: 44px; height: 44px; }
+.fc-officer  { font-size: 10px; color: var(--text3); }
+.fc-veto-tag { font-size: 9px; color: var(--red); font-weight: 600; }
+.fc-best-star { position: absolute; top: 3px; right: 4px; font-size: 10px; color: var(--gold); }
+/* Zone colors for fc-day borders */
+.zone-golden .fc-ring circle:last-child { stroke: var(--gold); }
+.zone-momentum  { border-color: rgba(37,99,235,.3); }
+.zone-deep_value { border-color: rgba(220,38,38,.3); }
+/* Forecast skeleton */
+.forecast-skel { display: flex; gap: 6px; }
+.fc-skel-item  {
+  flex-shrink: 0; width: 68px; height: 120px; border-radius: var(--r-md);
+  background: linear-gradient(90deg, var(--surface) 25%, var(--surface2) 50%, var(--surface) 75%);
+  background-size: 200% 100%; animation: shimmer 1.5s infinite;
+}
+/* Day detail */
+.fc-detail   { margin-top: 4px; }
+.fcd-header  { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 13px; }
+.fcd-score   { font-size: 18px; font-weight: 700; }
+.fcd-zone    { font-size: 12px; color: var(--text3); flex: 1; }
+.fcd-close   { cursor: pointer; color: var(--text3); }
+.fcd-grid    { display: flex; flex-wrap: wrap; gap: 10px; }
+.fcd-item    { display: flex; flex-direction: column; gap: 2px; min-width: 90px; }
+.fcd-lbl     { font-size: 10px; color: var(--text3); }
+.fcd-val     { font-size: 13px; font-weight: 500; }
+.fcd-veto-msg { margin-top: 8px; font-size: 12px; color: var(--red); padding: 6px; background: var(--red-bg); border-radius: var(--r-sm); }
+/* Da Yun */
+.dayun-card { }
+.dy-title   { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.dy-content { display: flex; align-items: center; gap: 14px; }
+.dy-stem    { font-size: 40px; font-weight: 700; color: var(--gold); }
+.dy-info    { display: flex; flex-direction: column; gap: 3px; }
+.dy-element { font-size: 13px; font-weight: 600; }
+.dy-period, .dy-theme { font-size: 12px; color: var(--text3); }
+/* Ticker */
+.ticker-selector  { }
+.ticker-selector label { display: block; font-size: 12px; color: var(--text3); margin-bottom: 8px; }
+.ts-list   { display: flex; flex-wrap: wrap; gap: 6px; }
+.ts-btn    { padding: 5px 12px; border-radius: 14px; border: 1px solid var(--border);
+             background: var(--surface); color: var(--text2); cursor: pointer; font-size: 12px; transition: var(--t); }
+.ts-btn.active { background: var(--gold-bg); border-color: var(--gold); color: var(--gold); }
+.ticker-forecast-wrap { display: flex; flex-direction: column; gap: 8px; }
+.tf-header { display: flex; align-items: center; gap: 10px; }
+.tf-sym    { font-size: 20px; font-weight: 700; }
+.ticker-strip { display: flex; gap: 6px; overflow-x: auto; }
+.ts-day    { flex-shrink: 0; min-width: 56px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+             padding: 8px 4px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--surface); }
+.ts-dn     { font-size: 10px; color: var(--text3); }
+.ts-num    { font-size: 12px; font-weight: 500; }
+.ts-score  { font-size: 18px; font-weight: 700; }
+.tf-best   { font-size: 13px; padding: 8px 12px; background: var(--gold-bg); border-radius: var(--r-md); }
+.tv-loading { text-align: center; padding: 20px; color: var(--text3); font-size: 13px; }
+/* Transitions */
+.slide-up-enter-active, .slide-up-leave-active { transition: all .2s ease; }
+.slide-up-enter-from, .slide-up-leave-to { opacity: 0; transform: translateY(8px); }
 </style>
