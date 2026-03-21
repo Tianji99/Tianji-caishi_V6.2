@@ -25,29 +25,29 @@
     <template v-else-if="energyStore.energyData">
       <!-- Global Market Indices -->
       <GlobalIndexRow
-        :indices="mcStore.indices"
-        :global-score="mcStore.globalScore"
-        :sentiment="mcStore.sentiment"
-        :divergence-warning="mcStore.divergence"
-        :leader-symbol="mcStore.leaderSymbol"
-        :laggard-symbol="mcStore.laggardSymbol"
-        :is-loading="mcStore.isLoading"
+        :indices="mcIndices"
+        :global-score="mcGlobalScore"
+        :sentiment="mcSentiment"
+        :divergence-warning="mcDivergence"
+        :leader-symbol="mcLeaderSymbol"
+        :laggard-symbol="mcLaggardSymbol"
+        :is-loading="mcIsLoading"
         @refresh="mcStore.fetchGlobalIndices()"
         style="margin-bottom: 12px"
       />
 
       <!-- Dual Fusion Banner -->
       <DualFusionBanner
-        :final-score="energyStore.consensusScore ?? 50"
-        :personal-score="energyStore.consensusScore ?? 50"
-        :market-score="mcStore.globalScore"
-        :signal="energyStore.signal || {}"
-        :is-vetoed="energyStore.isVetoed ?? false"
-        :veto-reasons="energyStore.veto?.reasons || []"
-        :fib-zone-label="mcStore.fibZoneLabel"
-        :fib-zone-color="mcStore.fibZoneColor"
-        :femo-value="mcStore.femoValue"
-        :femo-interpretation="mcStore.femoInterp"
+        :final-score="consensusScore ?? 50"
+        :personal-score="consensusScore ?? 50"
+        :market-score="mcGlobalScore"
+        :signal="signal || {}"
+        :is-vetoed="isVetoed ?? false"
+        :veto-reasons="veto?.reasons || []"
+        :fib-zone-label="mcFibZoneLabel"
+        :fib-zone-color="mcFibZoneColor"
+        :femo-value="mcFemoValue"
+        :femo-interpretation="mcFemoInterp"
         style="margin-bottom: 16px"
       />
 
@@ -161,7 +161,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, watch, ref } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useEnergyStore } from '@/stores/energy.js'
 import { useDnaStore } from '@/stores/dna.js'
 import { useAdvancedMetaphysicsStore } from '@/stores/advancedMetaphysics.js'
@@ -186,24 +187,41 @@ const advStore    = useAdvancedMetaphysicsStore()
 const mcStore     = useMarketCosmicStore()
 const educationStore = useEducationStore()
 
+// Gunakan storeToRefs untuk properti reactive
+const { consensusScore, signal, engines, assetAlignment, isVetoed, veto } = storeToRefs(energyStore)
+const { hasProfile } = storeToRefs(dnaStore)
+const { 
+  indices: mcIndices, 
+  globalScore: mcGlobalScore, 
+  isLoading: mcIsLoading,
+  sentiment: mcSentiment,
+  divergence: mcDivergence,
+  leaderSymbol: mcLeaderSymbol,
+  laggardSymbol: mcLaggardSymbol,
+  fibZoneLabel: mcFibZoneLabel,
+  fibZoneColor: mcFibZoneColor,
+  femoValue: mcFemoValue,
+  femoInterp: mcFemoInterp
+} = storeToRefs(mcStore)
+
 const dailyStars = computed(() => ({
-  bazi_score:  energyStore.engines?.bazi?.score,
-  qimen_score: energyStore.engines?.qimen?.score,
-  ziwei_score: energyStore.engines?.ziwei?.score,
+  bazi_score:  engines.value?.bazi?.score ?? null,
+  qimen_score: engines.value?.qimen?.score ?? null,
+  ziwei_score: engines.value?.ziwei?.score ?? null,
 }))
 
 const summary = computed(() => {
-  const score  = energyStore.consensusScore ?? 50
-  const signal = energyStore.signal || {}
-  const assets = energyStore.assetAlignment
-  const sig    = signal.signal || 'HOLD'
+  const score  = consensusScore.value ?? 50
+  const sigObj = signal.value || {}
+  const assets = assetAlignment.value
+  const sig    = sigObj.signal || 'HOLD'
 
   let headline = '🟡 Energi netral — pantau pasar'
   if (sig === 'STRONG_BUY')  headline = '🟢🟢 Momentum sangat kuat — waktu terbaik masuk pasar'
   else if (sig === 'BUY')    headline = '🟢 Momentum positif — pertimbangkan posisi baru'
   else if (sig === 'SELL')   headline = '🔴 Energi melemah — kurangi eksposur'
   else if (sig === 'STRONG_SELL') headline = '🔴🔴 Energi sangat lemah — keluar dari posisi'
-  if (energyStore.isVetoed)  headline = '⛔ HOLD — Veto aktif'
+  if (isVetoed.value)  headline = '⛔ HOLD — Veto aktif'
 
   const pct    = score >= 85 ? 25 : score >= 70 ? 15 : score >= 55 ? 8 : score >= 45 ? 4 : 0
   const recs   = assets?.recommended?.slice(0,3).join(', ') || ''
@@ -212,7 +230,7 @@ const summary = computed(() => {
     ? 'Pertahankan posisi saat ini, tidak ada aksi baru'
     : `Fokus: ${sector} | Aset: ${recs} | Posisi: ${pct}% kapital`
 
-  const sl = signal.sl_info || {}
+  const sl = sigObj.sl_info || {}
   return {
     headline,
     action,
@@ -223,13 +241,13 @@ const summary = computed(() => {
 
 onMounted(async () => {
   await advStore.fetchAlmanac()
-  if (dnaStore.hasProfile && !energyStore.energyData) {
+  if (hasProfile.value && !energyStore.energyData) {
     energyStore.fetchEnergy()
   }
   // Fetch market cosmic data when energy score is available
-  if (dnaStore.hasProfile) {
+  if (hasProfile.value) {
     // Will be called after energy store loads
-    const unwatch = watch(() => energyStore.consensusScore, (score) => {
+    const unwatch = watch(() => consensusScore.value, (score) => {
       if (score !== undefined) {
         mcStore.fetchAll(score)
         unwatch()
