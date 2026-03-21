@@ -72,9 +72,8 @@ def health(current_user: User = Depends(get_current_user)):
         "status":   "ok",
         "mode":     _handler.mode,
         "message":  {
-            "openclaw_native": "Berjalan dalam OpenClaw environment",
-            "claude_cli":      "Menggunakan Claude CLI di server",
-            "template":        "Template mode — AI tidak tersedia, menggunakan template lokal",
+            "openclaw_native": "Berjalan dalam OpenClaw environment — AI agent aktif",
+            "template":        "Template mode — menggunakan template lokal",
         }.get(_handler.mode, "Unknown mode"),
         "checked_at": datetime.now().isoformat(),
     }

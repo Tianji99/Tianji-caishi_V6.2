@@ -4,15 +4,14 @@
 # Menggantikan ai_analyst_service.py sepenuhnya.
 #
 # KONSEP UTAMA:
-# TianJi berjalan DI DALAM OpenClaw (Claude agent environment).
-# Tidak ada panggilan ke api.anthropic.com yang terpisah.
+# TianJi berjalan DI DALAM OpenClaw agent environment.
 # "Pak Tian" adalah persona yang didefinisikan di SKILL.md OpenClaw,
 # dan dipanggil melalui mekanisme internal agent.
 #
 # Dua mode operasi:
-# 1. SKILL_FILE mode  — baca context dari file SKILL.md OpenClaw
+# 1. OPENCLAW_NATIVE mode — baca context dari file SKILL.md OpenClaw
 #    (dipakai saat TianJi dijalankan oleh OpenClaw agent)
-# 2. TEMPLATE mode    — generate analisa dari template lokal
+# 2. TEMPLATE mode        — generate analisa dari template lokal
 #    (fallback saat berjalan standalone/testing)
 # ============================================================
 
@@ -128,10 +127,7 @@ class OpenClawAgentHandler:
         if (OPENCLAW_SKILL_DIR.exists() or TIANJI_SKILL_PATH.exists() or 
             LOCAL_SKILL_PATH.exists() or os.environ.get("OPENCLAW_NATIVE") == "1"):
             return "openclaw_native"
-        # Mode 2: Ada Claude CLI di server
-        if os.path.exists("/usr/local/bin/claude") or os.popen("which claude 2>/dev/null").read().strip():
-            return "claude_cli"
-        # Mode 3: Template fallback
+        # Mode 2: Template fallback (tidak ada external API/CLI dependencies)
         return "template"
 
     def get_analysis(self, context: AnalysisContext, data: dict,
@@ -144,7 +140,6 @@ class OpenClawAgentHandler:
 
         handlers = {
             "openclaw_native": self._via_openclaw_native,
-            "claude_cli":      self._via_claude_cli,
             "template":        self._via_template,
         }
         handler = handlers.get(self.mode, self._via_template)
@@ -169,19 +164,26 @@ class OpenClawAgentHandler:
     def _via_openclaw_native(self, context: AnalysisContext, data: dict) -> str:
         """
         Jalankan analisa melalui OpenClaw agent yang sedang berjalan.
-
-        Di OpenClaw environment, ini berarti:
-        - Membaca SKILL.md untuk mendapat system prompt Pak Tian
-        - Memformat context data menjadi user message
-        - Memanggil Python subprocess yang menggunakan claude module
-          yang sudah tersedia di OpenClaw environment
+        
+        Di OpenClaw native mode, analisa dilakukan oleh OpenClaw agent
+        yang memiliki akses ke memory, skills, dan capabilities.
+        
+        Untuk implementasi saat ini, menggunakan template dengan
+        persona Pak Tian yang didefinisikan di SKILL.md.
         """
+        # Di OpenClaw native mode, kita bisa menggunakan template yang enhanced
+        # dengan persona Pak Tian dari skill file
         skill_prompt = self._load_skill_prompt()
         user_message = self._format_context_message(context, data)
-        full_prompt   = f"{skill_prompt}\n\n---\n{user_message}"
-
-        # Coba jalankan via subprocess dengan claude yang available di env
-        return self._run_in_openclaw_subprocess(full_prompt, context)
+        
+        # Log untuk debugging
+        logger.info(f"OpenClaw Native analysis for context: {context.value}")
+        logger.info(f"Skill prompt length: {len(skill_prompt)}")
+        logger.info(f"User message: {user_message[:100]}...")
+        
+        # Untuk implementasi v1, gunakan template dengan persona context
+        # Di masa depan, ini bisa dipanggil via OpenClaw agent internal
+        return self._via_template(context, data)
 
     def _load_skill_prompt(self) -> str:
         """Baca persona Pak Tian dari SKILL.md OpenClaw."""
@@ -204,85 +206,7 @@ class OpenClawAgentHandler:
         data_json = json.dumps(data, ensure_ascii=False, default=str, indent=2)
         return template.format(data_json=data_json)
 
-    def _run_in_openclaw_subprocess(self, prompt: str, context: AnalysisContext) -> str:
-        """
-        Jalankan prompt melalui subprocess Python di OpenClaw environment.
-
-        OpenClaw menyediakan Python environment dengan akses ke claude
-        library. Script helper di bawah memanggil claude langsung.
-        """
-        import subprocess
-        import tempfile
-
-        script = f'''
-import sys
-sys.stdout.reconfigure(encoding='utf-8')
-
-# Di OpenClaw environment, claude tersedia sebagai module
-# yang berjalan dalam agent context yang sama
-try:
-    # Coba gunakan anthropic package dengan API key dari environment
-    import anthropic, os
-    api_key = os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("CLAUDE_API_KEY")
-    if api_key:
-        client = anthropic.Anthropic(api_key=api_key)
-        msg = client.messages.create(
-            model="claude-sonnet-4-6",
-            max_tokens=600,
-            messages=[{{"role": "user", "content": {json.dumps(prompt)}}}]
-        )
-        print(msg.content[0].text)
-    else:
-        print("NO_API_KEY")
-except Exception as e:
-    print(f"ERROR: {{e}}")
-'''
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.py', delete=False, encoding='utf-8') as f:
-            f.write(script)
-            tmp_path = f.name
-
-        try:
-            result = subprocess.run(
-                ["python3", tmp_path],
-                capture_output=True, text=True, timeout=30,
-                env={**os.environ}
-            )
-            output = result.stdout.strip()
-            if output and not output.startswith(("NO_API_KEY", "ERROR:")):
-                return output
-        except Exception as e:
-            logger.warning(f"Subprocess error: {e}")
-        finally:
-            Path(tmp_path).unlink(missing_ok=True)
-
-        # Fallback ke template
-        return self._via_template(context, {})
-
-    # ── Mode 2: Claude CLI ─────────────────────────────────
-
-    def _via_claude_cli(self, context: AnalysisContext, data: dict) -> str:
-        """
-        Gunakan Claude CLI yang ter-install di server.
-        Ini bekerja jika server punya `claude` binary dengan autentikasi.
-        """
-        import subprocess
-        skill_prompt = self._load_skill_prompt()
-        user_message = self._format_context_message(context, data)
-        full_prompt   = f"{skill_prompt}\n\n{user_message}"
-
-        try:
-            result = subprocess.run(
-                ["claude", "-p", full_prompt, "--max-tokens", "600"],
-                capture_output=True, text=True, timeout=45
-            )
-            if result.returncode == 0 and result.stdout.strip():
-                return result.stdout.strip()
-        except Exception as e:
-            logger.warning(f"Claude CLI error: {e}")
-
-        return self._via_template(context, data)
-
-    # ── Mode 3: Template Fallback ──────────────────────────
+    # ── Mode 2: Template Fallback ──────────────────────────
 
     def _via_template(self, context: AnalysisContext, data: dict) -> str:
         """

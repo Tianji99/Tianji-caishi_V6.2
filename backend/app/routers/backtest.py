@@ -7,11 +7,11 @@ from ..database import get_db
 from ..dependencies import get_current_user
 from ..models.user import User
 from ..services.backtest_service import BacktestService
-from ..services.ai_analyst_service import AiAnalystService, AnalysisContext
+from ..services.openclaw_agent_handler import OpenClawAgentHandler, AnalysisContext
 
 router = APIRouter(prefix="/backtest", tags=["backtest"])
 _bt = BacktestService()
-_ai = AiAnalystService()
+_ai = OpenClawAgentHandler()
 
 
 class BacktestRequest(BaseModel):
