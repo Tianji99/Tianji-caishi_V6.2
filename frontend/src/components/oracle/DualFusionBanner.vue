@@ -14,7 +14,7 @@
 
     <!-- Center: Final Fusion Score -->
     <div class="center-panel">
-      <div class="fusion-label">天機指數 v6.2</div>
+      <div class="fusion-label">天機指數 v6.3</div>
 
       <!-- Veto state -->
       <div v-if="isVetoed" class="veto-display">

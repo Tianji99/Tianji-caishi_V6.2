@@ -5,7 +5,7 @@
       <span class="sb-logo-char cn">天機</span>
       <div v-if="!isCollapsed" class="sb-logo-text">
         <span class="sb-brand">TianJi CaiShi</span>
-        <span class="sb-ver">v6.2</span>
+        <span class="sb-ver">v6.3</span>
       </div>
       <button class="sb-collapse-btn" :title="isCollapsed ? 'Expand' : 'Collapse'">
         {{ isCollapsed ? '›' : '‹' }}

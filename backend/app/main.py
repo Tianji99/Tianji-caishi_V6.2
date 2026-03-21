@@ -1,4 +1,5 @@
 from fastapi import FastAPI, Request, status
+from app.routers import location as location_router
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
@@ -106,3 +107,4 @@ app.include_router(ai_analyst_router.router, prefix=PREFIX)
 app.include_router(backtest_router.router,   prefix=PREFIX)
 app.include_router(timing_router.router,     prefix=PREFIX)
 app.include_router(market_data_router.router,prefix=PREFIX)
+app.include_router(location_router.router)

@@ -13,7 +13,7 @@
     <div v-if="showGuideModal" class="modal-overlay" @click="showGuideModal = false">
       <div class="modal-content" @click.stop>
         <div class="modal-header">
-          <h2>📜 Panduan TianJi CaiShi v6.2</h2>
+          <h2>📜 Panduan TianJi CaiShi v6.3</h2>
           <button class="close-btn" @click="showGuideModal = false">×</button>
         </div>
         <div class="modal-body">

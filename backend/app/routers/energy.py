@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from datetime import datetime
 import json, logging
+from typing import Optional
 
 from ..database import get_db
 from ..dependencies import get_current_user
@@ -20,6 +21,9 @@ _signal_svc = SignalService()
 def calculate_energy(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    lat: Optional[float] = Query(None, description="Latitude GPS (decimal degrees)"),
+    lon: Optional[float] = Query(None, description="Longitude GPS (decimal degrees)"),
+    qimen_ju: int = Query(1, ge=1, le=9, description="Qi Men Ju number aktif"),
 ):
     """Hitung energy score konsensus 6 engine."""
     profile = current_user.profile
@@ -30,7 +34,12 @@ def calculate_energy(
         )
 
     try:
-        result = _energy_svc.calculate_full_energy(profile)
+        result = _energy_svc.calculate_full_energy(
+            profile, 
+            lat=lat, 
+            lon=lon, 
+            qimen_ju=qimen_ju
+        )
     except Exception as e:
         logger.error(f"Energy calculation error user={current_user.id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Gagal menghitung energi: {str(e)}")

@@ -1,4 +1,4 @@
-// frontend/src/stores/marketCosmic.js — v6.2 NEW
+// frontend/src/stores/marketCosmic.js — v6.3 NEW
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import api from '@/api.js'

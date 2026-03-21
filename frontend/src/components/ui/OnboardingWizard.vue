@@ -22,7 +22,7 @@
           <div v-if="currentStep === 0" class="ob-step fade-in">
             <div class="ob-emoji">天機</div>
             <h2 class="ob-title cn-display">Selamat Datang di TianJi CaiShi</h2>
-            <p class="ob-desc">Sistem Oracle Metafisika Keuangan v6.2. Kami akan memandu Anda menyiapkan profil kosmik untuk sinyal trading yang dipersonalisasi.</p>
+            <p class="ob-desc">Sistem Oracle Metafisika Keuangan v6.3. Kami akan memandu Anda menyiapkan profil kosmik untuk sinyal trading yang dipersonalisasi.</p>
             <div class="ob-feature-list">
               <div v-for="f in features" :key="f.icon" class="ob-feature">
                 <span class="obf-icon">{{ f.icon }}</span>

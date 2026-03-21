@@ -1,5 +1,5 @@
 // frontend/src/router/index.js
-// TianJi CaiShi v6.2 — Fixed router (no duplicate routes)
+// TianJi CaiShi v6.3 — Fixed router (no duplicate routes)
 import { createRouter, createWebHistory } from 'vue-router'
 
 const routes = [

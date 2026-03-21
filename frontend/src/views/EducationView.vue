@@ -1,7 +1,7 @@
 <template>
   <div class="education-view">
     <div class="view-header">
-      <h1>📚 Pusat Edukasi TianJi v6.2</h1>
+      <h1>📚 Pusat Edukasi TianJi v6.3</h1>
       <p class="subtitle">Memahami sistem metafisika, simbol, dan sinyal trading</p>
     </div>
     
@@ -85,7 +85,7 @@
             panel-id="element-alignment"
             title="Element Alignment System"
             icon="🌳"
-            :description="'Sistem v6.2: Alignment aset dengan Useful God (' + (userUsefulGod || 'Loading...') + ') untuk multiplier return.'"
+            :description="'Sistem v6.3: Alignment aset dengan Useful God (' + (userUsefulGod || 'Loading...') + ') untuk multiplier return.'"
             :sections="[
               {
                 title: 'Multiplier System',

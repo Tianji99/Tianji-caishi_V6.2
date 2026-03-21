@@ -13,6 +13,7 @@ from ..engines.fengshui_engine import FengShuiEngine
 from ..engines.liuyao_engine import LiuYaoEngine
 from ..engines.almanac_engine import AlmanacEngine
 from ..engines.fibonacci_engine import FibonacciEngine
+from app.services.location_energy_service import get_location_service, parse_gps_from_request
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +36,9 @@ class EnergyService:
         self.almanac   = AlmanacEngine()
         self.fibonacci = FibonacciEngine()
 
-    def calculate_full_energy(self, profile: Any, current_dt: Optional[datetime] = None) -> Dict:
+    def calculate_full_energy(self, profile: Any, current_dt: Optional[datetime] = None,
+                              lat: Optional[float] = None, lon: Optional[float] = None,
+                              qimen_ju: int = 1) -> Dict:
         if current_dt is None:
             current_dt = datetime.now()
 
@@ -135,6 +138,37 @@ class EnergyService:
         fib_bonus = fibonacci_result.get('fibonacci_bonus', 0)
         consensus_score = max(0, min(100, consensus_score + fib_bonus))
 
+        # ── v6.3: Location Energy Layer (地 Di) ──────────────
+        # 7% contribution. Optional — tidak memblok jika GPS tidak tersedia.
+        location_energy_data = None
+        loc_lat, loc_lon = parse_gps_from_request(lat, lon)
+        if loc_lat is not None and loc_lon is not None:
+            try:
+                loc_svc = get_location_service()
+                loc_result = loc_svc.calculate(
+                    lat=loc_lat, lon=loc_lon, qimen_ju=qimen_ju
+                )
+                # Apply: personal * 0.93 + location * 0.07
+                consensus_score = loc_svc.apply_to_personal_score(
+                    consensus_score, loc_result
+                )
+                location_energy_data = {
+                    "score":             loc_result.location_score,
+                    "bonus":             loc_result.location_bonus,
+                    "modifier":          loc_result.location_modifier,
+                    "warning":           loc_result.warning,
+                    "gate":              loc_result.qimen_direction.gate_name,
+                    "gate_quality":      loc_result.qimen_direction.gate_quality,
+                    "palace_direction":  loc_result.xuan_kong.palace_direction,
+                    "annual_star":       loc_result.xuan_kong.annual_star,
+                    "is_auspicious":     loc_result.xuan_kong.is_auspicious,
+                    "description":       loc_result.description,
+                }
+            except Exception as e:
+                logger.warning(f"Location energy calculation failed (non-critical): {e}")
+                # consensus_score tetap UNCHANGED jika location gagal
+        # ── end location layer ────────────────────────────────
+
         # ── Veto checks (override score) ─────────────
         veto = self._check_veto(almanac_chart, bazi_chart, qimen_chart)
         if veto["is_vetoed"]:
@@ -158,6 +192,7 @@ class EnergyService:
             "trend":           trend,
             "veto":            veto,
             "asset_alignment": asset_align,
+            "location_energy": location_energy_data,
             "engines": {
                 "bazi":     {"score": bazi_score,     "weight": "35%", "chart": bazi_chart},
                 "ziwei":    {"score": ziwei_score,    "weight": "25%", "chart": ziwei_chart},

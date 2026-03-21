@@ -51,6 +51,13 @@
         style="margin-bottom: 16px"
       />
 
+      <!-- Location Energy Widget (v6.3) -->
+      <LocationEnergyWidget
+        :qimen-ju="1"
+        @score-ready="onLocationScoreReady"
+        style="margin-bottom: 12px"
+      />
+
       <!-- Quick Explanation Panel -->
       <EducationPanel
         v-if="educationStore.showExplanations"
@@ -69,7 +76,7 @@
           },
           {
             title: 'Fusion System',
-            content: 'v6.2: Kombinasi 60% energi personal + 40% energi market dengan alignment multipliers.'
+            content: 'v6.3: Kombinasi 60% energi personal + 40% energi market dengan alignment multipliers + location layer (7%).'
           }
         ]"
         :examples="[
@@ -180,12 +187,15 @@ import EducationToggle  from '@/components/education/EducationToggle.vue'
 import EducationPanel   from '@/components/education/EducationPanel.vue'
 import { useMarketCosmicStore } from '@/stores/marketCosmic.js'
 import { useEducationStore } from '@/stores/education.js'
+import { useLocationStore } from '@/stores/locationStore.js'
+import LocationEnergyWidget from '@/components/location/LocationEnergyWidget.vue'
 
 const energyStore = useEnergyStore()
 const dnaStore    = useDnaStore()
 const advStore    = useAdvancedMetaphysicsStore()
 const mcStore     = useMarketCosmicStore()
 const educationStore = useEducationStore()
+const locationStore = useLocationStore()
 
 // Gunakan storeToRefs untuk properti reactive
 const { consensusScore, signal, engines, assetAlignment, isVetoed, veto } = storeToRefs(energyStore)
@@ -238,6 +248,13 @@ const summary = computed(() => {
     slTp: sl,
   }
 })
+
+function onLocationScoreReady(data) {
+  locationStore.locationScore = data.score
+  locationStore.locationBonus = data.bonus
+  locationStore.locationModifier = data.modifier
+  locationStore.locationWarning = data.warning
+}
 
 onMounted(async () => {
   await advStore.fetchAlmanac()
