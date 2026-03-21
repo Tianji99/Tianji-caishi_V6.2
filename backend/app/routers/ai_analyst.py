@@ -87,7 +87,8 @@ def _enrich_with_profile(data: dict, user: User):
         data.setdefault("useful_god", profile.useful_god)
         data.setdefault("day_master", profile.day_master)
         data.setdefault("dm_element", profile.day_master_element)
-        data.setdefault("dm_strength", profile.day_master_strength)
+        # day_master_strength not available in Profile model
+        # data.setdefault("dm_strength", profile.day_master_strength)
         data.setdefault("kua",         profile.kua_number)
         data.setdefault("zodiac",      profile.zodiac)
     data.setdefault("date", datetime.now().strftime("%d %b %Y"))
