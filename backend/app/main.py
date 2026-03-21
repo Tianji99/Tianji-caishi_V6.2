@@ -11,7 +11,7 @@ from .routers import market_data as market_data_router
 from .routers import timing_forecast as timing_router
 from .routers import backtest as backtest_router
 from .routers import ai_analyst as ai_analyst_router
-from .routers import auth, energy, profile, user, market, analytics, risk, report, almanac, watchlist as watchlist_router, market_cosmic as market_cosmic_router
+from .routers import auth, energy, profile, user, analytics, risk, report, almanac, watchlist as watchlist_router, market_cosmic as market_cosmic_router
 
 # ── Logging ──────────────────────────────────────────────────────
 logging.basicConfig(
@@ -93,7 +93,6 @@ app.include_router(auth.router,      prefix=PREFIX)
 app.include_router(energy.router,    prefix=PREFIX)
 app.include_router(profile.router,   prefix=PREFIX)
 app.include_router(user.router,      prefix=PREFIX)
-app.include_router(market.router,    prefix=PREFIX)
 app.include_router(analytics.router, prefix=PREFIX)
 app.include_router(risk.router,      prefix=PREFIX)
 app.include_router(report.router,    prefix=PREFIX)
