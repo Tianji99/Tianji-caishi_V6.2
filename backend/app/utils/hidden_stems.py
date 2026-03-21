@@ -12,7 +12,8 @@ STEM_ELEMENTS = {
 }
 
 # Format: branch → [(stem, weight), ...]  weight: main=1.0, secondary=0.6, residual=0.3
-HIDDEN_STEMS: dict = {
+# ✅ KODE BENAR — BUG-09: Normalisasi weights sehingga sum = 1.0 untuk setiap branch
+HIDDEN_STEMS_RAW: dict = {
     "子": [("癸", 1.0)],
     "丑": [("己", 0.6), ("癸", 0.3), ("辛", 0.3)],
     "寅": [("甲", 1.0), ("丙", 0.3), ("戊", 0.3)],
@@ -26,6 +27,13 @@ HIDDEN_STEMS: dict = {
     "戌": [("戊", 0.6), ("辛", 0.3), ("丁", 0.3)],
     "亥": [("壬", 1.0), ("甲", 0.6)],
 }
+
+# Normalisasi weights
+HIDDEN_STEMS: dict = {}
+for branch, stems_weights in HIDDEN_STEMS_RAW.items():
+    total = sum(w for _, w in stems_weights)
+    normalized = [(stem, round(w / total, 3)) for stem, w in stems_weights]
+    HIDDEN_STEMS[branch] = normalized
 
 PRODUCES = {"Wood": "Fire", "Fire": "Earth", "Earth": "Metal", "Metal": "Water", "Water": "Wood"}
 CONTROLS = {"Wood": "Earth", "Earth": "Water", "Water": "Fire", "Fire": "Metal", "Metal": "Wood"}

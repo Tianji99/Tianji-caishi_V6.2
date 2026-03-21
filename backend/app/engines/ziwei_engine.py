@@ -88,43 +88,69 @@ class ZiWeiEngine:
             bt = getattr(birth_time, 'time', lambda: birth_time)() \
                  if hasattr(birth_time, 'time') else birth_time
 
-        # Simplified lunar month (approximate)
-        lunar_month = self._approx_lunar_month(
-            birth_date.month,
-            birth_year=birth_date.year,
-            birth_day=birth_date.day
-        )
+        # ✅ KODE BENAR — BUG-02 & BUG-03: Gunakan lunar day yang akurat dan sistem bintang baru
+        # 1. Dapatkan data lunar yang akurat
+        from ..utils.lunar_accurate import solar_to_lunar
+        
+        try:
+            lunar_data = solar_to_lunar(birth_date.year, birth_date.month, birth_date.day)
+            lunar_year = lunar_data.get("lunar_year", birth_date.year)
+            lunar_month = lunar_data.get("lunar_month", 1)
+            lunar_day = lunar_data.get("lunar_day", 1)
+            is_leap = lunar_data.get("is_leap_month", False)
+        except Exception:
+            # Fallback ke approximation jika lunar_accurate gagal
+            lunar_month = self._approx_lunar_month(
+                birth_date.month,
+                birth_year=birth_date.year,
+                birth_day=birth_date.day
+            )
+            lunar_day = birth_date.day  # Approximation
+        
         birth_hour_branch = self._get_hour_branch(bt.hour if hasattr(bt, 'hour') else 12)
-
-        # Ming Gong (Life Palace) position
+        
+        # 2. Hitung Ming Gong & Shen Gong dengan formula benar
         ming_gong_branch = self._get_ming_gong(lunar_month, birth_hour_branch)
         ming_gong_idx    = BRANCHES.index(ming_gong_branch)
-
-        # Main star in Ming Gong
-        main_star = STAR_IN_MING.get(lunar_month, "紫微")
-
-        # Build 12 palaces
+        shen_gong_branch = self._get_shen_gong(lunar_month, birth_hour_branch)
+        
+        # 3. Dapatkan year stem untuk tabel Zi Wei (gunakan tahun lahir)
+        birth_year_stem = self._get_year_stem(birth_date.year)
+        
+        # 4. Tempatkan bintang-bintang utama menggunakan tabel resmi
+        star_placements = self._place_main_stars_v2(lunar_day, birth_year_stem, ming_gong_idx)
+        
+        # 5. Bangun 12 palaces dengan bintang yang benar
         palaces = []
         for i, palace_name in enumerate(PALACES):
             branch = BRANCHES[(ming_gong_idx + i) % 12]
-            star   = STAR_IN_MING.get((lunar_month + i - 1) % 12 + 1, "天機")
+            # Cari bintang yang ada di palace ini
+            palace_stars = []
+            for star_name, star_branch in star_placements.items():
+                if star_branch == branch:
+                    palace_stars.append(star_name)
+            
+            # Main star untuk palace (ambil yang pertama jika ada)
+            main_star = palace_stars[0] if palace_stars else "天機"
+            
             is_wealth = palace_name == "財帛"
             is_career = palace_name == "官祿"
             palaces.append({
                 "name":      palace_name,
                 "branch":    branch,
-                "main_star": star,
-                "star_info": MAJOR_STARS.get(star, {}),
-                "rating":    self._rate_palace(palace_name, star),
+                "main_star": main_star,
+                "palace_stars": palace_stars,  # Semua bintang di palace ini
+                "star_info": MAJOR_STARS.get(main_star, {}),
+                "rating":    self._rate_palace(palace_name, main_star),
                 "is_wealth": is_wealth,
                 "is_career": is_career,
             })
-
-        # Year Si Hua
-        year_stem = self._get_year_stem(current_date.year)
-        si_hua    = SI_HUA_TABLE.get(year_stem, {})
+        
+        # 6. Year Si Hua (tetap pakai tahun saat ini untuk analisis)
+        current_year_stem = self._get_year_stem(current_date.year)
+        si_hua = SI_HUA_TABLE.get(current_year_stem, {})
         annual_sihua = {
-            "year_stem":    year_stem,
+            "year_stem":    current_year_stem,
             "LU_star":      si_hua.get("LU","武曲"),
             "QUAN_star":    si_hua.get("QUAN","貪狼"),
             "KE_star":      si_hua.get("KE","天梁"),
@@ -132,22 +158,37 @@ class ZiWeiEngine:
             "LU_palace":    self._find_star_palace(palaces, si_hua.get("LU","")),
             "JI_palace":    self._find_star_palace(palaces, si_hua.get("JI","")),
         }
-
-        # Da Yun (Major Luck Period)
-        age_now   = current_date.year - birth_date.year
-        da_yun    = f"{(age_now // 10) * 10}-{(age_now // 10) * 10 + 9}"
-
-        wealth_star = STAR_IN_MING.get(((lunar_month + 4) % 12) + 1, "武曲")
-
+        
+        # 7. Da Yun (Major Luck Period)
+        age_now = current_date.year - birth_date.year
+        da_yun = f"{(age_now // 10) * 10}-{(age_now // 10) * 10 + 9}"
+        
+        # 8. Wealth star: cari bintang di wealth palace
+        wealth_star = "武曲"  # default
+        for palace in palaces:
+            if palace["is_wealth"] and palace["palace_stars"]:
+                wealth_star = palace["palace_stars"][0]
+                break
+        
+        # 9. Main star di Ming Gong
+        main_star = star_placements.get("紫微", "紫微")  # Zi Wei star
+        
         return {
             "ming_gong":    ming_gong_branch,
+            "shen_gong":    shen_gong_branch,
             "main_star":    main_star,
             "palaces":      palaces,
             "annual_sihua": annual_sihua,
             "da_yun":       da_yun,
             "year_luck":    self._assess_year_luck(annual_sihua),
             "wealth_star":  wealth_star,
-            "major_stars":  list(MAJOR_STARS.keys())[:5],
+            "major_stars":  list(star_placements.keys()),  # Semua bintang yang ditempatkan
+            "lunar_data":   {
+                "lunar_year": lunar_year if 'lunar_year' in locals() else birth_date.year,
+                "lunar_month": lunar_month,
+                "lunar_day": lunar_day if 'lunar_day' in locals() else birth_date.day,
+                "birth_year_stem": birth_year_stem
+            }
         }
 
     def calculate_energy_score(self, chart: Dict, profile: Any = None) -> int:
@@ -208,7 +249,6 @@ class ZiWeiEngine:
 
     def _place_main_stars_v2(self, lunar_day: int, year_stem: str, ming_gong_idx: int) -> dict:
         """Tempatkan 14 bintang utama Zi Wei Dou Shu (versi benar)."""
-        PALACE_BRANCHES = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥']
         stars = {}
         
         # 1. Cari posisi 紫微 dari tabel
@@ -219,10 +259,10 @@ class ZiWeiEngine:
             if star_name == "天府":
                 # 天府 dihitung dari Ming Gong, bukan dari 紫微
                 tianfu_idx = self._calc_tianfu_position(ming_gong_idx)
-                stars[star_name] = PALACE_BRANCHES[tianfu_idx]
+                stars[star_name] = BRANCHES[tianfu_idx]
             else:
                 star_idx = (ziwei_idx + offset) % 12
-                stars[star_name] = PALACE_BRANCHES[star_idx]
+                stars[star_name] = BRANCHES[star_idx]
         
         return stars
 
@@ -230,9 +270,30 @@ class ZiWeiEngine:
         return BRANCHES[((hour + 1) // 2) % 12]
 
     def _get_ming_gong(self, lunar_month: int, hour_branch: str) -> str:
-        hour_idx   = BRANCHES.index(hour_branch)
-        ming_index = (2 + lunar_month - 1 - hour_idx + 24) % 12
+        """
+        Hitung Ming Gong (命宮) berdasarkan bulan lunar dan cabang jam lahir.
+        Formula Tradisional:
+        Ming Gong = (寅宮 index=2) + (bulan_lunar - 1) - hour_branch_index
+        Tapi dalam representasi standar BRANCHES (子=0):
+        ming_index = (14 - lunar_month - hour_idx) % 12
+        Derivasi:
+        - 寅 adalah bulan Ba Zi ke-1 (正月=寅月)
+        - Ming Gong dihitung dari 寅 ke depan sesuai bulan, lalu dikurangi jam
+        - Referensi: 紫微斗數全書 — 安命身宮法
+        """
+        hour_idx = BRANCHES.index(hour_branch) if hour_branch in BRANCHES else 0
+        # Formula resmi Zi Wei: ming = (14 - lunar_month - hour_idx) mod 12
+        ming_index = (14 - lunar_month - hour_idx) % 12
         return BRANCHES[ming_index]
+    
+    def _get_shen_gong(self, lunar_month: int, hour_branch: str) -> str:
+        """
+        Hitung Shen Gong (身宮) — selalu SIMETRIS dengan Ming Gong.
+        shen_index = (ming_index + 6) % 12
+        """
+        ming = self._get_ming_gong(lunar_month, hour_branch)
+        ming_idx = BRANCHES.index(ming)
+        return BRANCHES[(ming_idx + 6) % 12]
 
     def _get_year_stem(self, year: int) -> str:
         return STEMS[(year - 4) % 10]
@@ -245,7 +306,12 @@ class ZiWeiEngine:
 
     def _find_star_palace(self, palaces: List[Dict], star: str) -> str:
         for p in palaces:
+            # Cek main_star dan palace_stars
             if p.get("main_star") == star:
+                return p.get("name", "unknown")
+            # Cek di array palace_stars
+            palace_stars = p.get("palace_stars", [])
+            if star in palace_stars:
                 return p.get("name", "unknown")
         return "unknown"
 

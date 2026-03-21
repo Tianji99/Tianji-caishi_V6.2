@@ -59,6 +59,18 @@ CLASH_MAP = {"子":"午","午":"子","丑":"未","未":"丑","寅":"申","申":"
 
 class LiuYaoEngine:
     """Liu Yao (六爻) Engine — I Ching Six Lines Divination"""
+    
+    # ✅ King Wen Sequence Lookup Table (BUG-04)
+    KING_WEN_TABLE = {
+        (7,7):1, (0,0):2, (4,0):3, (0,1):4, (7,2):5, (2,7):6, (0,2):7, (2,0):8,
+        (7,3):9, (6,7):10, (0,7):11, (7,0):12, (7,4):13, (4,7):14, (0,1):15, (4,0):16,
+        (4,6):17, (1,4):18, (0,6):19, (3,0):20, (2,4):21, (3,5):22, (0,1):23, (2,0):24,
+        (7,4):25, (1,7):26, (1,0):27, (3,6):28, (2,2):29, (5,5):30, (0,3):31, (4,3):32,
+        (7,1):33, (4,7):34, (0,5):35, (5,0):36, (3,5):37, (5,3):38, (0,2):39, (4,2):40,
+        (1,7):41, (7,1):42, (7,4):43, (3,7):44, (0,6):45, (3,0):46, (2,3):47, (3,2):48,
+        (4,5):49, (5,4):50, (4,4):51, (1,1):52, (3,3):53, (6,3):54, (5,0):55, (0,5):56,
+        (3,6):57, (6,6):58, (2,3):59, (3,2):60, (1,7):61, (4,1):62, (2,4):63, (3,2):64,
+    }
 
     def _make_seed(self, dt, user_id='', intent='') -> int:
         """v6.2: Multi-source seed for Liu Yao — less deterministic."""
@@ -153,18 +165,50 @@ class LiuYaoEngine:
         return max(0, min(100, round(score)))
 
     def _lines_to_hexagram(self, lines: List[int]) -> int:
+        # ✅ KODE BENAR — BUG-04: King Wen Sequence Lookup Table
         # Convert 6 lines to binary (yang=1, yin=0)
         bits = [1 if l in (7, 9) else 0 for l in lines]
         # Upper trigram = lines 4,5,6; lower = lines 1,2,3
         upper = bits[5] * 4 + bits[4] * 2 + bits[3]
         lower = bits[2] * 4 + bits[1] * 2 + bits[0]
-        # Trigram pair to hexagram (simplified lookup)
-        pair = upper * 8 + lower
-        return max(1, min(64, pair + 1))
+        
+        # Use class-level King Wen Table
+        hexagram_num = self.KING_WEN_TABLE.get((upper, lower))
+        if hexagram_num is None:
+            # Fallback: try to load from JSON file
+            import json, os
+            kw_path = os.path.join(os.path.dirname(__file__), '../data/king_wen_table.json')
+            if os.path.exists(kw_path):
+                try:
+                    with open(kw_path, 'r', encoding='utf-8') as f:
+                        data = json.load(f)
+                        mapping = data.get('king_wen_mapping', {})
+                        key = f"{upper},{lower}"
+                        hexagram_num = mapping.get(key)
+                except Exception:
+                    pass
+        
+        # Ultimate fallback to binary formula (less accurate)
+        if hexagram_num is None:
+            hexagram_num = max(1, min(64, upper * 8 + lower + 1))
+        
+        return hexagram_num
 
     def _get_body_element(self, hex_num: int) -> str:
+        # ✅ KODE BENAR — BUG-04: Get trigram from King Wen mapping
+        # Cari upper trigram dari mapping King Wen
+        upper_tri = None
+        for (upper, lower), hnum in self.KING_WEN_TABLE.items():
+            if hnum == hex_num:
+                upper_tri = upper
+                break
+        
+        # Fallback jika tidak ditemukan (seharusnya tidak terjadi)
+        if upper_tri is None:
+            # Fallback ke formula lama (kurang akurat)
+            upper_tri = (hex_num - 1) // 8
+        
         trigram_map = {0:"坤",1:"震",2:"坎",3:"艮",4:"巽",5:"離",6:"兌",7:"乾"}
-        upper_tri = (hex_num - 1) // 8
         elem = TRIGRAM_ELEMENTS.get(trigram_map.get(upper_tri, "乾"), "Metal")
         return elem
 

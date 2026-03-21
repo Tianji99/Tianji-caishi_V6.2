@@ -184,7 +184,10 @@ class QiMenEngine:
         else:
             offset = -(hour_idx % 9)
         palace = ((ju - 1 + offset) % 9) + 1
-        return palace if palace != 5 else 8  # center redirects to NE
+        # ✅ KODE BENAR — BUG-05: Palace 5 redirect berdasarkan Yang/Yin Dun
+        if palace == 5:
+            return 2 if is_yang_dun else 8  # Yang→2 (坤), Yin→8 (艮)
+        return palace
 
     def _build_palace_grid(self, ju: int, hour_idx: int, is_yang_dun: bool) -> List[Dict]:
         grid = []
