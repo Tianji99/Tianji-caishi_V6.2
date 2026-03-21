@@ -74,7 +74,9 @@ class DualFusionService:
             engine_scores=engine_scores,
         )
         fib_bonus = fib_analysis.get("fibonacci_bonus", 0)
-        final_score = round(max(0, min(100, adjusted_score + fib_bonus)))
+        # ✅ KODE BENAR — BUG-10: Cap SEBELUM Fibonacci bonus
+        capped_score = max(0, min(100, adjusted_score))
+        final_score = round(max(0, min(100, capped_score + fib_bonus)))
 
         # 4. Veto override
         is_vetoed = veto and veto.get("is_vetoed", False)

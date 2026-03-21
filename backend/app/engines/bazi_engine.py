@@ -241,15 +241,42 @@ class BaZiEngine:
         return STEMS[idx % 10], BRANCHES[idx % 12]
 
     def _get_month_pillar(self, month: int, day: int, year: int, year_stem: str) -> Tuple[str, str]:
-        # Ba Zi month index: 寅=0 (Feb/Mar) ... 丑=11 (Jan/Feb)
-        # Simplified: month 2=寅(0), 3=卯(1)...
-        month_map = {2:0,3:1,4:2,5:3,6:4,7:5,8:6,9:7,10:8,11:9,12:10,1:11}
-        m_idx = month_map.get(month, 0)
-        # Adjust for before/after solar term (simplified: use day 6 as cutoff)
+        # ✅ KODE BENAR — GANTI DENGAN INI (BUG-08)
+        # Month Pillar harus memperhitungkan solar term boundary
+        # Bulan Ba Zi berganti pada tanggal 4-8 tiap bulan matahari, BUKAN tanggal 1
+        
+        # Import untuk perhitungan solar term
+        from ..utils.lunar_accurate import get_solar_term_date
+        
+        # Tabel solar term untuk setiap bulan (approximate day)
+        # Jan:小寒(5-6), Feb:立春(4-5), Mar:驚蟄(5-6), Apr:清明(4-5)
+        # May:立夏(5-6), Jun:芒種(5-6), Jul:小暑(7-8), Aug:立秋(7-8)
+        # Sep:白露(7-8), Oct:寒露(8-9), Nov:立冬(7-8), Dec:大雪(7-8)
+        
+        # Untuk implementasi v1: gunakan tanggal 6 sebagai cutoff
+        # Jika day < 6, maka gunakan bulan sebelumnya (dengan adjustment tahun)
+        ba_zi_month = month
+        ba_zi_year = year
+        
+        if day < 6:
+            # Mungkin bulan Ba Zi sebelumnya
+            ba_zi_month -= 1
+            if ba_zi_month == 0:
+                ba_zi_month = 12
+                ba_zi_year -= 1
+        
+        # Map Gregorian month to Ba Zi month index (寅=0 di Feb)
+        # Jan=丑(11), Feb=寅(0), Mar=卯(1), Apr=辰(2), May=巳(3), Jun=午(4)
+        # Jul=未(5), Aug=申(6), Sep=酉(7), Oct=戌(8), Nov=亥(9), Dec=子(10)
+        month_map = {1:11, 2:0, 3:1, 4:2, 5:3, 6:4, 7:5, 8:6, 9:7, 10:8, 11:9, 12:10}
+        m_idx = month_map.get(ba_zi_month, 0)
+        
+        # Hitung month stem berdasarkan year stem
         start_stem = MONTH_STEM_START[year_stem]
         s_idx = STEMS.index(start_stem)
         month_stem = STEMS[(s_idx + m_idx) % 10]
         month_branch = BRANCHES[(2 + m_idx) % 12]
+        
         return month_stem, month_branch
 
     def _get_day_pillar(self, year: int, month: int, day: int) -> Tuple[str, str]:
@@ -277,10 +304,29 @@ class BaZiEngine:
         return calc_dm_strength_v2(dm_elem, month_branch, stems, branches)
 
     def _get_useful_god(self, dm_elem: str, strength: str) -> str:
-        if strength == "strong":
-            return CONTROLS.get(dm_elem, "Water")
-        else:
-            return PRODUCES.get({v: k for k, v in PRODUCES.items()}.get(dm_elem, dm_elem), "Fire")
+        # ✅ KODE BENAR — GANTI DENGAN INI
+        # Relasi Lima Elemen (五行生克)
+        PRODUCES = {  # A produces B: PRODUCES[A] = B
+            'Wood': 'Fire', 'Fire': 'Earth', 'Earth': 'Metal',
+            'Metal': 'Water', 'Water': 'Wood'
+        }
+        CONTROLS = {  # A controls B: CONTROLS[A] = B
+            'Wood': 'Earth', 'Earth': 'Water', 'Water': 'Fire',
+            'Fire': 'Metal', 'Metal': 'Wood'
+        }
+        # MOTHER element = elemen yang MENGHASILKAN DM (印星)
+        # Misal DM=Water → Mother=Metal (Metal produces Water)
+        MOTHER = {v: k for k, v in PRODUCES.items()}
+        # {Fire:Wood, Earth:Fire, Metal:Earth, Water:Metal, Wood:Water}
+        if strength == "weak":
+            # DM lemah butuh SUPPORT → gunakan Mother/印星
+            return MOTHER.get(dm_elem, 'Metal')
+        elif strength == "strong":
+            # DM kuat perlu OUTLET → gunakan apa yang DM hasilkan (食傷)
+            return PRODUCES.get(dm_elem, 'Fire')
+        else:  # balanced
+            # DM balanced → gunakan 財星 (apa yang DM controls)
+            return CONTROLS.get(dm_elem, 'Earth')
 
     def _get_conflict_god(self, useful_god: str) -> str:
         return CONTROLS.get(useful_god, "Water")
@@ -324,28 +370,81 @@ class BaZiEngine:
 
     def _calc_luck_pillars(self, birth_date: datetime, gender: str,
                             year_stem: str, month_stem: str) -> Dict:
-        # Simplified: active pillar berdasarkan usia
+        # ✅ KODE BENAR — GANTI DENGAN INI (BUG-07 & BUG-08)
+        # Parameter: birth_date, gender, year_stem, month_stem
+        # Kita perlu month_branch dan perhitungan solar term
+        
+        # Dapatkan month_branch dari birth_date dan year_stem
+        month_stem, month_branch = self._get_month_pillar(
+            birth_date.month, birth_date.day, birth_date.year, year_stem
+        )
+        
+        # Import untuk perhitungan solar term
+        from ..utils.lunar_accurate import get_next_solar_term, get_prev_solar_term
+        
+        BRANCHES = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥']
+        STEMS = ['甲','乙','丙','丁','戊','己','庚','辛','壬','癸']
+        YANG_STEMS = ['甲','丙','戊','庚','壬']
+        
+        # Tentukan arah Luck Pillar (顺逆)
+        year_yang = year_stem in YANG_STEMS
+        male = gender.lower() in ['male', 'm', 'pria', 'laki']
+        forward = (male and year_yang) or (not male and not year_yang)
+        
+        # Hitung usia masuk LP dari solar term distance (3 hari = 1 tahun)
+        try:
+            if forward:
+                term_dt = get_next_solar_term(birth_date)
+                days = (term_dt - birth_date).days
+            else:
+                term_dt = get_prev_solar_term(birth_date)
+                days = (birth_date - term_dt).days
+            start_age = round(days / 3.0)  # 3 hari = 1 tahun besar
+        except Exception:
+            # Fallback jika lunar_accurate tidak tersedia
+            start_age = 3
+        
+        # Branch dan Stem dimulai dari month pillar, maju/mundur
+        month_branch_idx = BRANCHES.index(month_branch)
+        month_stem_idx = STEMS.index(month_stem)
+        
+        luck_pillars = []
+        for i in range(1, 9):  # 8 luck pillars
+            if forward:
+                b_idx = (month_branch_idx + i) % 12
+                s_idx = (month_stem_idx + i) % 10
+            else:
+                b_idx = (month_branch_idx - i) % 12
+                s_idx = (month_stem_idx - i) % 10
+            
+            age = start_age + (i - 1) * 10
+            luck_pillars.append({
+                'stem': STEMS[s_idx],
+                'branch': BRANCHES[b_idx],
+                'age': age,
+                'end_age': age + 9
+            })
+        
+        # Hitung pillar aktif berdasarkan usia saat ini
         age_now = datetime.now().year - birth_date.year
-        decade = (age_now // 10) * 10
-        # Luck pillar stem bergerak dari month stem
-        m_idx = STEMS.index(month_stem)
-        direction = 1  # Yang year + male atau Yin year + female = forward
-        year_polarity = STEM_POLARITY.get(year_stem, "Yang")
-        g = gender.lower()
-        if (year_polarity == "Yang" and g in ["male","m","pria"]) or \
-           (year_polarity == "Yin"  and g in ["female","f","wanita"]):
-            direction = 1
+        active_pillar = None
+        for pillar in luck_pillars:
+            if pillar['age'] <= age_now <= pillar['end_age']:
+                active_pillar = pillar
+                break
+        
+        if active_pillar:
+            active_stem = active_pillar['stem']
+            active_branch = active_pillar['branch']
         else:
-            direction = -1
-        offset = (age_now // 10) * direction
-        lp_stem_idx = (m_idx + offset) % 10
-        lp_branch_idx = (BRANCHES.index("寅") + offset) % 12
-        active_stem   = STEMS[lp_stem_idx]
-        active_branch = BRANCHES[lp_branch_idx]
+            # Fallback jika tidak ada yang cocok
+            active_stem = month_stem
+            active_branch = month_branch
+        
         return {
-            "active_stem":   active_stem,
+            "active_stem": active_stem,
             "active_branch": active_branch,
             "active_element": STEM_ELEMENTS[active_stem],
-            "age_range": f"{decade}-{decade+9}",
-            "pillars": []
+            "age_range": f"{age_now//10*10}-{(age_now//10*10)+9}",
+            "pillars": luck_pillars
         }

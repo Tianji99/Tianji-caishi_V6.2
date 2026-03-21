@@ -2,7 +2,7 @@
 # Energy Service — Integrates all 6 metaphysical engines into consensus score
 # Weights: BaZi 35% | ZiWei 25% | QiMen 20% | FengShui 10% | LiuYao 10% | Almanac ±modifier
 
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from typing import Dict, Optional, Any
 import logging
 
@@ -239,7 +239,7 @@ class EnergyService:
         try:
             scores = []
             for delta in range(1, 4):
-                future_dt = current_dt.replace(day=min(current_dt.day + delta, 28))
+                future_dt = current_dt + timedelta(days=delta)  # ✅ KODE BENAR — BUG-11: gunakan timedelta
                 bazi_chart = self.bazi.calculate_chart(
                     self._parse_birth_datetime(profile),
                     time(12, 0), "", getattr(profile, 'gender', 'male'),

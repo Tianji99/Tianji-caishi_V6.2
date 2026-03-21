@@ -2,6 +2,8 @@
 # Zi Wei Dou Shu (紫微斗數) Engine
 # Berdasarkan METAPHYSICS_SPEC.md Section 3
 
+import json
+import os
 from datetime import datetime, time
 from typing import Dict, List, Any
 from ..utils.lunar_accurate import get_lunar_month_for_ziwei
@@ -56,7 +58,19 @@ SI_HUA_TABLE = {
     "癸": {"LU":"破軍","QUAN":"巨門","KE":"太陰","JI":"貪狼"},
 }
 
-# Star placement in Ming Gong based on lunar month (simplified mapping)
+# Load Zi Wei star table from JSON (BUG-02 Fix)
+ZIWEI_TABLE_PATH = os.path.join(os.path.dirname(__file__), '../data/ziwei_star_table.json')
+try:
+    with open(ZIWEI_TABLE_PATH, 'r', encoding='utf-8') as f:
+        ZIWEI_DATA = json.load(f)
+    ZIWEI_POS_TABLE = ZIWEI_DATA['ziwei_position_table']
+    STAR_OFFSETS = ZIWEI_DATA['star_offsets_from_ziwei']
+except Exception as e:
+    print(f"Warning: Could not load Zi Wei star table: {e}")
+    ZIWEI_POS_TABLE = {}
+    STAR_OFFSETS = {}
+
+# Star placement in Ming Gong based on lunar month (simplified mapping) - OLD, KEEP FOR COMPATIBILITY
 STAR_IN_MING = {
     1:"紫微",2:"天機",3:"太陽",4:"武曲",5:"天同",6:"廉貞",
     7:"天府",8:"太陰",9:"貪狼",10:"巨門",11:"天相",12:"天梁",
@@ -173,6 +187,44 @@ class ZiWeiEngine:
         # v6.1 fallback approximation (used only if exact calc fails)
         offset = {1:11,2:12,3:1,4:2,5:3,6:4,7:5,8:6,9:7,10:8,11:9,12:10}
         return offset.get(solar_month, solar_month)
+
+    # BUG-02 & BUG-03 Fix Methods
+    def _get_ziwei_palace(self, lunar_day: int, year_stem: str) -> int:
+        """Cari posisi 紫微 dari tabel resmi berdasarkan hari lunar dan stem tahun."""
+        YEAR_STEMS = ['甲','乙','丙','丁','戊','己','庚','辛','壬','癸']
+        stem_idx = YEAR_STEMS.index(year_stem) if year_stem in YEAR_STEMS else 0
+        day_key = str(lunar_day)
+        row = ZIWEI_POS_TABLE.get(day_key, [0]*10)
+        return row[stem_idx]
+
+    def _calc_tianfu_position(self, ming_gong_idx: int) -> int:
+        """
+       天府 diposisikan SIMETRIS terhadap Ming Gong,
+        bukan sebagai offset dari 紫微.
+        Formula: tianfu_idx = (12 - ming_gong_idx + 2) % 12
+        (子=0, 丑=1, ..., 亥=11)
+        """
+        return (14 - ming_gong_idx) % 12
+
+    def _place_main_stars_v2(self, lunar_day: int, year_stem: str, ming_gong_idx: int) -> dict:
+        """Tempatkan 14 bintang utama Zi Wei Dou Shu (versi benar)."""
+        PALACE_BRANCHES = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥']
+        stars = {}
+        
+        # 1. Cari posisi 紫微 dari tabel
+        ziwei_idx = self._get_ziwei_palace(lunar_day, year_stem)
+        
+        # 2. Tempatkan bintang-bintang berdasarkan offset dari 紫微
+        for star_name, offset in STAR_OFFSETS.items():
+            if star_name == "天府":
+                # 天府 dihitung dari Ming Gong, bukan dari 紫微
+                tianfu_idx = self._calc_tianfu_position(ming_gong_idx)
+                stars[star_name] = PALACE_BRANCHES[tianfu_idx]
+            else:
+                star_idx = (ziwei_idx + offset) % 12
+                stars[star_name] = PALACE_BRANCHES[star_idx]
+        
+        return stars
 
     def _get_hour_branch(self, hour: int) -> str:
         return BRANCHES[((hour + 1) // 2) % 12]
