@@ -93,16 +93,23 @@
       </router-link>
     </div>
   </nav>
+  <!-- Mobile overlay -->
+  <div class="sidebar-overlay" v-if="!isCollapsed" @click="toggleCollapse"></div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useEnergyStore } from '@/stores/energy.js'
 import { useMarketCosmicStore } from '@/stores/marketCosmic.js'
 import { useWatchlistStore } from '@/stores/watchlist.js'
 import { useTimingStore } from '@/stores/timingStore.js'
 import { useDnaStore } from '@/stores/dna.js'
 import { useAuthStore } from '@/stores/auth.js'
+
+const props = defineProps({
+  collapsed: { type: Boolean, default: false }
+})
+const emit = defineEmits(['toggle'])
 
 const energyStore  = useEnergyStore()
 const mcStore      = useMarketCosmicStore()
@@ -111,8 +118,8 @@ const timingStore  = useTimingStore()
 const dnaStore     = useDnaStore()
 const authStore    = useAuthStore()
 
-const isCollapsed = ref(false)
-function toggleCollapse() { isCollapsed.value = !isCollapsed.value }
+const isCollapsed = computed(() => props.collapsed)
+function toggleCollapse() { emit('toggle') }
 
 const userName  = computed(() => authStore.user?.name || authStore.user?.email?.split('@')[0] || 'User')
 const userInitial = computed(() => userName.value[0]?.toUpperCase() || 'U')
@@ -205,4 +212,75 @@ const scoreTier = (s) => s >= 65 ? 'text-green' : s >= 45 ? 'text-gold' : 'text-
 .sb-user-info { flex: 1; min-width: 0; }
 .sb-username  { display: block; font-size: 12px; font-weight: 500; truncate: true; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sb-role      { display: block; font-size: 10px; color: var(--text3); }
+
+/* Mobile responsive */
+@media (max-width: 768px) {
+  .sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 1000;
+    transform: translateX(-100%);
+    transition: transform var(--t-md);
+    width: var(--sidebar-w) !important;
+    box-shadow: var(--shadow-lg);
+  }
+  
+  .sidebar:not(.collapsed) {
+    transform: translateX(0);
+  }
+  
+  .sidebar.collapsed {
+    transform: translateX(-100%);
+  }
+  
+  /* Overlay background when sidebar is open */
+  .sidebar::after {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: -1;
+    opacity: 0;
+    transition: opacity var(--t-md);
+    pointer-events: none;
+  }
+  
+  .sidebar:not(.collapsed)::after {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  
+  /* Adjust sidebar width for mobile */
+  .sidebar:not(.collapsed) {
+    width: 280px !important;
+  }
+  
+  /* Hide collapse button on mobile */
+  .sb-collapse-btn {
+    display: none;
+  }
+  
+  /* Mobile overlay */
+  .sidebar-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 999;
+    display: none;
+  }
+  
+  @media (max-width: 768px) {
+    .sidebar-overlay {
+      display: block;
+    }
+  }
+}
 </style>

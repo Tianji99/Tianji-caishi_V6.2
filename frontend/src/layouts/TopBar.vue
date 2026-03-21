@@ -2,8 +2,14 @@
   <header class="topbar">
     <!-- Page title area -->
     <div class="tb-left">
-      <span class="tb-page-title">{{ pageTitle }}</span>
-      <span v-if="pageSubtitle" class="tb-page-sub">{{ pageSubtitle }}</span>
+      <!-- Hamburger menu for mobile -->
+      <button class="tb-btn show-mobile-only" @click="emit('toggle-sidebar')" data-tooltip="Menu">
+        ☰
+      </button>
+      <div>
+        <span class="tb-page-title">{{ pageTitle }}</span>
+        <span v-if="pageSubtitle" class="tb-page-sub">{{ pageSubtitle }}</span>
+      </div>
     </div>
 
     <!-- Center: Cosmic date display -->
@@ -65,7 +71,7 @@ import { useEnergyStore } from '@/stores/energy.js'
 import { useMarketCosmicStore } from '@/stores/marketCosmic.js'
 import { useAuthStore } from '@/stores/auth.js'
 
-const emit = defineEmits(['logout'])
+const emit = defineEmits(['logout', 'toggle-sidebar'])
 
 const route       = useRoute()
 const energyStore = useEnergyStore()

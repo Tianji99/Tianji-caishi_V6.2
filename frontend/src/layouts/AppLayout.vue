@@ -39,7 +39,19 @@ const authStore   = useAuthStore()
 const energyStore = useEnergyStore()
 const dnaStore    = useDnaStore()
 
-const sidebarCollapsed = ref(false)
+const sidebarCollapsed = ref(true)
+
+onMounted(async () => {
+  await dnaStore.fetchProfile()
+  if (dnaStore.hasProfile) {
+    energyStore.fetchEnergy()
+  }
+  
+  // Auto-expand sidebar on desktop (screen width > 768px)
+  if (window.innerWidth > 768) {
+    sidebarCollapsed.value = false
+  }
+})
 
 const scoreTier = computed(() => {
   const s = energyStore.signal?.signal
