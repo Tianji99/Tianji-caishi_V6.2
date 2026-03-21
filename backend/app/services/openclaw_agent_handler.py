@@ -35,6 +35,8 @@ CACHE_TTL = 1800  # 30 menit
 # ── Skill file path (OpenClaw environment) ─────────────────
 OPENCLAW_SKILL_DIR = Path("/mnt/skills")  # Mount point di OpenClaw
 TIANJI_SKILL_PATH  = Path("/mnt/user-data/skills/tianji_analyst.md")
+# Local fallback for OpenClaw Native mode
+LOCAL_SKILL_PATH   = Path("/opt/tianji-caishe-v6.1/openclaw_skills/pak_tian_skill.md")
 
 class AnalysisContext(str, Enum):
     ORACLE     = "oracle"
@@ -122,8 +124,9 @@ class OpenClawAgentHandler:
 
     def _detect_mode(self) -> str:
         """Deteksi mode operasi berdasarkan environment."""
-        # Mode 1: Berjalan di dalam OpenClaw (ada skill mount point)
-        if OPENCLAW_SKILL_DIR.exists() or TIANJI_SKILL_PATH.exists():
+        # Mode 1: Berjalan di dalam OpenClaw (ada skill mount point atau env var atau local skill)
+        if (OPENCLAW_SKILL_DIR.exists() or TIANJI_SKILL_PATH.exists() or 
+            LOCAL_SKILL_PATH.exists() or os.environ.get("OPENCLAW_NATIVE") == "1"):
             return "openclaw_native"
         # Mode 2: Ada Claude CLI di server
         if os.path.exists("/usr/local/bin/claude") or os.popen("which claude 2>/dev/null").read().strip():
@@ -178,7 +181,7 @@ class OpenClawAgentHandler:
         full_prompt   = f"{skill_prompt}\n\n---\n{user_message}"
 
         # Coba jalankan via subprocess dengan claude yang available di env
-        return self._run_in_openclaw_subprocess(full_prompt)
+        return self._run_in_openclaw_subprocess(full_prompt, context)
 
     def _load_skill_prompt(self) -> str:
         """Baca persona Pak Tian dari SKILL.md OpenClaw."""
@@ -201,7 +204,7 @@ class OpenClawAgentHandler:
         data_json = json.dumps(data, ensure_ascii=False, default=str, indent=2)
         return template.format(data_json=data_json)
 
-    def _run_in_openclaw_subprocess(self, prompt: str) -> str:
+    def _run_in_openclaw_subprocess(self, prompt: str, context: AnalysisContext) -> str:
         """
         Jalankan prompt melalui subprocess Python di OpenClaw environment.
 
