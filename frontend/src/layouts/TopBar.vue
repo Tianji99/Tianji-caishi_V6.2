@@ -44,6 +44,11 @@
       <!-- Notifications placeholder -->
       <button class="tb-btn" data-tooltip="Notifikasi">🔔</button>
 
+      <!-- Logout -->
+      <button class="tb-btn" data-tooltip="Keluar" @click="emit('logout')">
+        <span style="font-size: 14px">🚪</span>
+      </button>
+
       <!-- Settings -->
       <router-link to="/profile" class="tb-avatar"
                    :data-tooltip="`${userName} — ${userTier}`">
@@ -59,6 +64,8 @@ import { useRoute } from 'vue-router'
 import { useEnergyStore } from '@/stores/energy.js'
 import { useMarketCosmicStore } from '@/stores/marketCosmic.js'
 import { useAuthStore } from '@/stores/auth.js'
+
+const emit = defineEmits(['logout'])
 
 const route       = useRoute()
 const energyStore = useEnergyStore()

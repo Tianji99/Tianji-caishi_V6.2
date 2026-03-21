@@ -35,7 +35,7 @@ ALL_TICKERS = {
     "TSLA": {"yf_symbol":"TSLA","name":"Tesla","element":"Wood","sector":"EV","exchange":"NASDAQ"},
 }
 
-CACHE_TTL = 900  # 15 minutes
+CACHE_TTL = 1800  # 30 minutes
 
 
 class MarketDataService:
@@ -67,14 +67,31 @@ class MarketDataService:
 
     def get_multiple(self, symbols: List[str]) -> Dict:
         result, to_fetch = {}, []
+        # First pass: get valid cached data
         for s in symbols:
             c = self._get_cached(s)
             if c:
                 result[s] = c
             else:
                 to_fetch.append(s)
+        
+        # Fetch new data for missing/expired cache
         if to_fetch:
-            result.update(self._fetch_batch(to_fetch))
+            fetched = self._fetch_batch(to_fetch)
+            # For each fetched result, check if successful (has price)
+            for s in to_fetch:
+                fetched_data = fetched.get(s, {})
+                if fetched_data.get('price') is not None:
+                    result[s] = fetched_data
+                else:
+                    # Fetch failed, try to get expired cache as fallback
+                    expired_cache = self._get_expired_cache(s)
+                    if expired_cache:
+                        result[s] = expired_cache
+                    else:
+                        # No cache at all, use failed fetch result (with null price)
+                        result[s] = fetched_data
+        
         return result
 
     def get_ohlcv(self, symbol: str, days: int = 90) -> List[Dict]:
@@ -159,6 +176,21 @@ class MarketDataService:
                     return {**ti, "symbol":symbol, "price":r[1], "prev_close":r[2],
                             "change_pct":r[3], "volume":r[4],
                             "updated_at": datetime.fromtimestamp(r[8]).isoformat()}
+        except Exception:
+            pass
+        return None
+
+    def _get_expired_cache(self, symbol: str) -> Optional[Dict]:
+        """Get cache even if expired, as fallback"""
+        try:
+            with sqlite3.connect(self.cache_path) as conn:
+                r = conn.execute("SELECT * FROM price_cache WHERE symbol=?", (symbol,)).fetchone()
+                if r:
+                    ti = ALL_TICKERS.get(symbol, {})
+                    return {**ti, "symbol":symbol, "price":r[1], "prev_close":r[2],
+                            "change_pct":r[3], "volume":r[4],
+                            "updated_at": datetime.fromtimestamp(r[8]).isoformat(),
+                            "cache_expired": True}
         except Exception:
             pass
         return None
