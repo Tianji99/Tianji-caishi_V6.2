@@ -8,7 +8,7 @@
       <span
         v-if="!collapsed"
         class="brand-sub"
-      >TianJi CaiShi v6.1</span>
+      >TianJi CaiShi v6.2</span>
     </div>
 
     <nav class="sidebar-nav">
@@ -67,6 +67,8 @@ const navItems = [
   { to: '/dna',       icon: '🧬', label: 'DNA Profile' },
   { to: '/education', icon: '📚', label: 'Edukasi' },
   { to: '/report',    icon: '📋', label: 'Laporan' },
+  { to: '/watchlist', icon: '📋', label: 'Watchlist' },
+  { to: '/timing',    icon: '⏱',  label: 'Timing Intel' },
   { to: '/settings',  icon: '⚙️', label: 'Pengaturan' },
 ]
 </script>

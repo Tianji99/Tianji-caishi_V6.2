@@ -23,6 +23,69 @@
 
     <!-- Main content -->
     <template v-else-if="energyStore.energyData">
+      <!-- Global Market Indices -->
+      <GlobalIndexRow
+        :indices="mcStore.indices"
+        :global-score="mcStore.globalScore"
+        :sentiment="mcStore.sentiment"
+        :divergence-warning="mcStore.divergence"
+        :leader-symbol="mcStore.leaderSymbol"
+        :laggard-symbol="mcStore.laggardSymbol"
+        :is-loading="mcStore.isLoading"
+        @refresh="mcStore.fetchGlobalIndices()"
+        style="margin-bottom: 12px"
+      />
+
+      <!-- Dual Fusion Banner -->
+      <DualFusionBanner
+        :final-score="energyStore.consensusScore ?? 50"
+        :personal-score="energyStore.consensusScore ?? 50"
+        :market-score="mcStore.globalScore"
+        :signal="energyStore.signal || {}"
+        :is-vetoed="energyStore.isVetoed ?? false"
+        :veto-reasons="energyStore.veto?.reasons || []"
+        :fib-zone-label="mcStore.fibZoneLabel"
+        :fib-zone-color="mcStore.fibZoneColor"
+        :femo-value="mcStore.femoValue"
+        :femo-interpretation="mcStore.femoInterp"
+        style="margin-bottom: 16px"
+      />
+
+      <!-- Quick Explanation Panel -->
+      <EducationPanel
+        v-if="educationStore.showExplanations"
+        panel-id="oracle-quick-guide"
+        title="📊 Memahami Dashboard Oracle"
+        icon="🎯"
+        :description="'Skor energi ' + (energyStore.consensusScore ?? 50) + '/100 dikalkulasi dari 5 sistem metafisika. ' + (energyStore.isVetoed ? 'Veto aktif: ' + (energyStore.veto?.reasons?.join(', ') || '') : 'Tidak ada veto.')"
+        :sections="[
+          {
+            title: 'Skor Energi (0-100)',
+            content: 'Konsensus dari BaZi, Zi Wei, Qi Men, Feng Shui, dan Liu Yao. Semakin tinggi skor, semakin positif energi untuk trading.'
+          },
+          {
+            title: 'Sinyal Trading',
+            content: energyStore.signal?.action || 'BELI/JUAL/TAHAN direkomendasikan berdasarkan skor energi dan alignment.'
+          },
+          {
+            title: 'Fusion System',
+            content: 'v6.2: Kombinasi 60% energi personal + 40% energi market dengan alignment multipliers.'
+          }
+        ]"
+        :examples="[
+          {
+            title: 'Contoh Skor Tinggi (80+)',
+            description: 'Energi sangat positif → Position size 5-8%, sinyal BELI kuat'
+          },
+          {
+            title: 'Contoh Skor Rendah (40-)',
+            description: 'Energi negatif → No position, sinyal TAHAN atau JUAL'
+          }
+        ]"
+        footer="Gunakan sinyal sebagai panduan, selalu terapkan risk management pribadi."
+        style="margin-bottom: 16px"
+      />
+
       <!-- Executive Summary -->
       <ExecutiveSummary
         :headline="summary.headline"
@@ -98,7 +161,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useEnergyStore } from '@/stores/energy.js'
 import { useDnaStore } from '@/stores/dna.js'
 import { useAdvancedMetaphysicsStore } from '@/stores/advancedMetaphysics.js'
@@ -110,10 +173,18 @@ import QiMenCard        from '@/components/oracle/QiMenCard.vue'
 import ZiWeiCard        from '@/components/oracle/ZiWeiCard.vue'
 import FengShuiCard     from '@/components/oracle/FengShuiCard.vue'
 import LiuYaoCard       from '@/components/oracle/LiuYaoCard.vue'
+import DualFusionBanner from '@/components/oracle/DualFusionBanner.vue'
+import GlobalIndexRow   from '@/components/market/GlobalIndexRow.vue'
+import EducationToggle  from '@/components/education/EducationToggle.vue'
+import EducationPanel   from '@/components/education/EducationPanel.vue'
+import { useMarketCosmicStore } from '@/stores/marketCosmic.js'
+import { useEducationStore } from '@/stores/education.js'
 
 const energyStore = useEnergyStore()
 const dnaStore    = useDnaStore()
 const advStore    = useAdvancedMetaphysicsStore()
+const mcStore     = useMarketCosmicStore()
+const educationStore = useEducationStore()
 
 const dailyStars = computed(() => ({
   bazi_score:  energyStore.engines?.bazi?.score,
@@ -154,6 +225,16 @@ onMounted(async () => {
   await advStore.fetchAlmanac()
   if (dnaStore.hasProfile && !energyStore.energyData) {
     energyStore.fetchEnergy()
+  }
+  // Fetch market cosmic data when energy score is available
+  if (dnaStore.hasProfile) {
+    // Will be called after energy store loads
+    const unwatch = watch(() => energyStore.consensusScore, (score) => {
+      if (score !== undefined) {
+        mcStore.fetchAll(score)
+        unwatch()
+      }
+    }, { immediate: true })
   }
 })
 </script>

@@ -66,7 +66,7 @@ export const useMarketCosmicStore = defineStore('marketCosmic', () => {
     try {
       const params = { score: energyScore }
       if (prevScore !== null) params.prev_score = prevScore
-      const res = await api.get('/fibonacci/energy-zones', { params })
+      const res = await api.get('/market-cosmic/fibonacci/energy-zones', { params })
       fibonacciData.value = res
     } catch (err) {
       error.value = err.response?.data?.detail || 'Gagal memuat Fibonacci'

@@ -11,7 +11,7 @@
       </button>
       <div class="brand">
         <span class="brand-cn">天機財市</span>
-        <span class="brand-ver">v6.1</span>
+        <span class="brand-ver">v6.2</span>
       </div>
     </div>
 

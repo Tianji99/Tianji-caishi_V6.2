@@ -1,93 +1,371 @@
 <template>
-  <div class="education-view fade-in">
-    <h2 class="page-title">
-      📚 Edukasi Metafisika
-    </h2>
-    <p class="page-sub">
-      Pelajari sistem metafisika yang mendasari kalkulasi TianJi CaiShi
-    </p>
-    <div class="edu-list">
-      <EducationBox
-        v-for="item in topics"
-        :key="item.title"
-        :title="item.title"
-        :concept="item.concept"
-        :how-it-works="item.howItWorks"
-        :trading-application="item.tradingApplication"
-        :key-terms="item.keyTerms"
-      />
+  <div class="education-view">
+    <div class="view-header">
+      <h1>📚 Pusat Edukasi TianJi v6.2</h1>
+      <p class="subtitle">Memahami sistem metafisika, simbol, dan sinyal trading</p>
+    </div>
+    
+    <div class="view-controls">
+      <EducationToggle />
+    </div>
+    
+    <div class="content-grid">
+      <div class="main-content">
+        <MetaphysicsGuide />
+        
+        <div class="section-divider"></div>
+        
+        <div class="trading-guide-section">
+          <h2>💰 Panduan Trading dengan Metafisika</h2>
+          
+          <EducationPanel
+            panel-id="trading-basics"
+            title="Dasar-Dasar Trading Metafisika"
+            icon="🎯"
+            :sections="[
+              {
+                title: 'Skor Energi sebagai Indikator Utama',
+                content: 'Skor 0-100 merepresentasikan konsensus energi dari 5 sistem. Gunakan sebagai filter utama sebelum analisis teknikal/fundamental.',
+                items: [
+                  { label: '80-100', value: 'Energi sangat positif → BELI kuat, position size 5-8%' },
+                  { label: '60-79', value: 'Energi positif → BELI, position size 3-5%' },
+                  { label: '40-59', value: 'Energi netral → TAHAN, tunggu konfirmasi' },
+                  { label: '20-39', value: 'Energi negatif → JUAL, reduce position' },
+                  { label: '0-19', value: 'Energi sangat negatif → JUAL kuat, no position' }
+                ]
+              },
+              {
+                title: 'Fibonacci Energy Zones',
+                content: 'Pembagian skor ke dalam zona Fibonacci untuk precision timing:',
+                table: {
+                  headers: ['Zona', 'Range', 'Sinyal', 'Aksi'],
+                  rows: [
+                    ['Deep Value', '0-23.6%', 'ACCUMULATE', 'Akumulasi jangka panjang'],
+                    ['Recovery', '23.6-38.2%', 'SELECTIVE_BUY', 'Beli selektif dengan konfirmasi'],
+                    ['Neutral', '38.2-50%', 'HOLD', 'Tahan, tunggu break 50%'],
+                    ['Momentum', '50-61.8%', 'SCALE_IN', 'Scale in pada pullback'],
+                    ['Golden', '61.8-78.6%', 'BUY', 'Beli kuat - zona optimal'],
+                    ['Peak', '78.6-100%', 'REDUCE', 'Take partial profit']
+                  ]
+                }
+              }
+            ]"
+          />
+          
+          <EducationPanel
+            panel-id="risk-management"
+            title="Risk Management Metafisika"
+            icon="⚖️"
+            :sections="[
+              {
+                title: 'Position Sizing berdasarkan Skor',
+                content: 'Ukuran posisi disesuaikan dengan tingkat conviction energi:',
+                items: [
+                  { label: '90-100', value: '8% capital - Max conviction' },
+                  { label: '80-89', value: '5% capital - Strong conviction' },
+                  { label: '70-79', value: '3% capital - Moderate' },
+                  { label: '60-69', value: '2% capital - Light' },
+                  { label: '<60', value: '0% - No position' }
+                ]
+              },
+              {
+                title: 'Stop Loss berdasarkan Confidence',
+                content: 'Stop loss lebih ketat untuk conviction tinggi:',
+                items: [
+                  { label: '90-100', value: '1.5% stop loss' },
+                  { label: '80-89', value: '2.0% stop loss' },
+                  { label: '70-79', value: '2.5% stop loss' },
+                  { label: '60-69', value: '3.0% stop loss' }
+                ]
+              }
+            ]"
+          />
+          
+          <EducationPanel
+            panel-id="element-alignment"
+            title="Element Alignment System"
+            icon="🌳"
+            :description="'Sistem v6.2: Alignment aset dengan Useful God (' + (userUsefulGod || 'Loading...') + ') untuk multiplier return.'"
+            :sections="[
+              {
+                title: 'Multiplier System',
+                content: 'Aset yang align dengan Useful God mendapatkan boost return:',
+                items: [
+                  { label: 'Same Element', value: '1.10x multiplier' },
+                  { label: 'Produces Element', value: '1.15x multiplier' },
+                  { label: 'Produced by Element', value: '1.05x multiplier' },
+                  { label: 'Neutral', value: '1.00x multiplier' },
+                  { label: 'Controls Element', value: '0.90x multiplier' },
+                  { label: 'Controlled by Element', value: '0.85x multiplier' }
+                ]
+              },
+              {
+                title: 'Contoh Praktis',
+                content: 'Jika Useful God = Fire:',
+                items: [
+                  { label: 'Aset Fire (sama)', value: '+10% boost' },
+                  { label: 'Aset Wood (produces)', value: '+15% boost' },
+                  { label: 'Aset Earth (produced by)', value: '+5% boost' },
+                  { label: 'Aset Metal (controls)', value: '-10% penalty' },
+                  { label: 'Aset Water (controlled by)', value: '-15% penalty' }
+                ]
+              }
+            ]"
+          />
+        </div>
+      </div>
+      
+      <div class="sidebar">
+        <div class="sidebar-card">
+          <h3>⚡ Quick Tips</h3>
+          <ul class="tips-list">
+            <li>Fokus pada <strong>skor konsensus</strong> bukan sistem individual</li>
+            <li>Perhatikan <strong>veto days</strong> di almanac</li>
+            <li>Gunakan <strong>Fibonacci zones</strong> untuk precision entry</li>
+            <li>Check <strong>element alignment</strong> untuk boost returns</li>
+            <li>Always apply <strong>risk management</strong> pribadi</li>
+          </ul>
+        </div>
+        
+        <div class="sidebar-card">
+          <h3>🔧 Simbol Dashboard</h3>
+          <div class="symbols-guide">
+            <div class="symbol-item">
+              <span class="symbol">☯</span>
+              <span class="desc">Oracle - Dashboard utama</span>
+            </div>
+            <div class="symbol-item">
+              <span class="symbol">📊</span>
+              <span class="desc">Market - Data pasar</span>
+            </div>
+            <div class="symbol-item">
+              <span class="symbol">⚡</span>
+              <span class="desc">Energi - Detail perhitungan</span>
+            </div>
+            <div class="symbol-item">
+              <span class="symbol">📈</span>
+              <span class="desc">Analitik - Chart & analisis</span>
+            </div>
+            <div class="symbol-item">
+              <span class="symbol">⚖️</span>
+              <span class="desc">Risiko - Risk management</span>
+            </div>
+            <div class="symbol-item">
+              <span class="symbol">🧬</span>
+              <span class="desc">DNA Profile - Data personal</span>
+            </div>
+            <div class="symbol-item">
+              <span class="symbol">📋</span>
+              <span class="desc">Watchlist - Aset favorit</span>
+            </div>
+            <div class="symbol-item">
+              <span class="symbol">⏱</span>
+              <span class="desc">Timing Intel - Timing optimal</span>
+            </div>
+          </div>
+        </div>
+        
+        <div class="sidebar-card">
+          <h3>🎯 Best Practices</h3>
+          <ol class="practices-list">
+            <li>Update DNA profile dengan data akurat</li>
+            <li>Check dashboard setiap pagi sebelum trading</li>
+            <li>Kombinasikan dengan analisis teknikal</li>
+            <li>Gunakan watchlist untuk alignment tracking</li>
+            <li>Review performance secara berkala</li>
+          </ol>
+        </div>
+      </div>
     </div>
   </div>
 </template>
+
 <script setup>
-import EducationBox from '@/components/ui/EducationBox.vue'
-const topics = [
-  {
-    title: '八字 Ba Zi — Four Pillars of Destiny (Bobot 35%)',
-    concept: 'Ba Zi menganalisis energi kelahiran seseorang melalui 4 pilar: Tahun, Bulan, Hari, dan Jam — masing-masing terdiri dari Heavenly Stem (天干) dan Earthly Branch (地支). Kombinasi 8 karakter ini membentuk "sidik jari kosmik" unik setiap individu.',
-    howItWorks: 'Sistem menghitung Julian Day Number dari tanggal lahir, dikonversi ke Sexagenary Cycle (六十甲子), kemudian dikoreksi dengan True Solar Time berdasarkan longitude kelahiran. Day Master (日主) ditentukan dari stem hari, kekuatannya dievaluasi berdasarkan elemen musim.',
-    tradingApplication: 'Useful God (用神) adalah elemen yang paling mendukung Day Master. Hari trading di mana elemen dominan selaras dengan Useful God menghasilkan energy score tinggi — sinyal entry yang lebih akurat.',
-    keyTerms: [
-      {term:'日主',def:'Day Master — elemen inti kepribadian'},
-      {term:'用神',def:'Useful God — elemen pendukung terkuat'},
-      {term:'空亡',def:'Void — posisi lemah, hindari entry baru'},
-      {term:'天乙貴人',def:'Noble Star — hari keberuntungan tinggi'},
-      {term:'驛馬',def:'Travel Horse — momentum perubahan/pergerakan'},
-    ]
-  },
-  {
-    title: '奇門遁甲 Qi Men Dun Jia — Strategic Timing (Bobot 20%)',
-    concept: 'Qi Men adalah sistem ramalan waktu tertua di China, digunakan oleh ahli strategi militer untuk menentukan waktu dan arah terbaik. Sistem ini membagi waktu ke dalam 9 palace (宮), masing-masing dengan kombinasi unik Gate (門), Star (星), dan Deity (神).',
-    howItWorks: 'Setiap periode waktu memiliki Ju Number (1-9) yang menentukan konfigurasi 9 palace. Gate aktif ditentukan dari jam query. Tiga faktor — Gate (40%), Star (30%), Deity (30%) — dikombinasikan menjadi skor timing.',
-    tradingApplication: '生門 (Growth Gate) + 天輔 (Assistant Star) = kondisi terbaik untuk entry. 死門 (Death Gate) = veto absolut, tidak boleh trading. Best trading windows dihitung per 2 jam berdasarkan konfigurasi palace aktif.',
-    keyTerms: [
-      {term:'生門',def:'Growth Gate — sinyal beli terkuat'},
-      {term:'死門',def:'Death Gate — veto mutlak'},
-      {term:'值符',def:'Chief Deity — penanda kekuatan tertinggi'},
-      {term:'陰/陽遁',def:'Yin/Yang Dun — siklus musim panas/dingin'},
-    ]
-  },
-  {
-    title: '紫微斗數 Zi Wei Dou Shu — Purple Star Astrology (Bobot 25%)',
-    concept: 'Zi Wei adalah sistem astrologi paling komprehensif dalam tradisi China, menggunakan 14 bintang utama yang ditempatkan di 12 istana kehidupan berdasarkan tanggal dan jam lahir.',
-    howItWorks: 'Ming Gong (命宮) dihitung dari bulan lunar dan jam lahir. 14 bintang utama — dipimpin oleh 紫微 (Purple Star) — ditempatkan di 12 istana. Si Hua (四化) tahunan dari stem tahun memberikan transformasi 化祿/化權/化科/化忌.',
-    tradingApplication: '化祿 di 財帛宮 (Wealth Palace) = tahun paling menguntungkan secara finansial. 化忌 di 財帛宮 = hindari investasi besar tahun ini. Bintang 天府 dan 紫微 di Ming Gong = kepribadian akumulatif kekayaan alami.',
-    keyTerms: [
-      {term:'財帛宮',def:'Wealth Palace — istana keuangan'},
-      {term:'化祿',def:'Hua Lu — transformasi kemakmuran'},
-      {term:'化忌',def:'Hua Ji — transformasi hambatan'},
-      {term:'大運',def:'Da Yun — periode nasib 10 tahunan'},
-    ]
-  },
-  {
-    title: '六爻 Liu Yao — Six Lines Divination (Bobot 10%)',
-    concept: 'Liu Yao adalah metode ramalan berdasarkan 64 hexagram I Ching. Setiap hexagram terdiri dari 6 garis (爻) yang masing-masing mewakili hubungan elemen berbeda terhadap body element.',
-    howItWorks: 'Hexagram ditentukan secara deterministik dari timestamp query. Setiap garis diberi Six Relative (六親): 妻財 (Wealth), 官鬼 (Officer), 兄弟 (Siblings), 子孫 (Children), 父母 (Parents). Kekuatan 妻財 (wealth line) di posisi 世爻 (World Line) adalah indikator utama.',
-    tradingApplication: '妻財 aktif di 世爻 = potensi profit tinggi. 兄弟 di 世爻 = wealth akan "dimakan", hindari trading. 空亡 pada wealth line = peluang sia-sia. Hexagram 11 (泰/Peace) dan 46 (升/Rising) = formasi bullish terkuat.',
-    keyTerms: [
-      {term:'妻財',def:'Wealth Line — indikator profit langsung'},
-      {term:'世爻',def:'World Line — posisi self/trader'},
-      {term:'動爻',def:'Moving Line — perubahan aktif'},
-      {term:'空亡',def:'Void — elemen tidak aktif/hilang'},
-    ]
-  },
-  {
-    title: '通書 Tong Shu / Almanak — Daily Filter (Modifier ±10)',
-    concept: 'Tong Shu adalah kalender tradisional China yang mencatat auspiciousness setiap hari berdasarkan siklus 12 Day Officers (十二建除), Yellow/Black Belt Stars, dan arah sha.',
-    howItWorks: '12 Day Officers berputar berdasarkan branch hari. Setiap officer memiliki trading verdict: 成 (Success) dan 開 (Open) = terbaik. 破 (Break) = veto absolut, semua trade dilarang. Yellow Belt Stars menambah +5, Black Belt Stars mengurangi -8.',
-    tradingApplication: 'Hari 破 (Break Day) adalah veto absolut yang override semua sinyal positif — bahkan jika consensus score 95, 破日 tetap menghasilkan HOLD. Hari 成 atau 開 dengan Yellow Belt Star = kondisi almanak terbaik untuk entry besar.',
-    keyTerms: [
-      {term:'破日',def:'Break Day — veto absolut, jangan trading'},
-      {term:'成日',def:'Success Day — kondisi terbaik'},
-      {term:'黃道',def:'Yellow Belt — bintang menguntungkan'},
-      {term:'黑道',def:'Black Belt — bintang tidak menguntungkan'},
-    ]
-  },
-]
+import { ref, onMounted } from 'vue'
+import { useDnaStore } from '@/stores/dna.js'
+import EducationToggle from '@/components/education/EducationToggle.vue'
+import MetaphysicsGuide from '@/components/education/MetaphysicsGuide.vue'
+import EducationPanel from '@/components/education/EducationPanel.vue'
+
+const dnaStore = useDnaStore()
+const userUsefulGod = ref('')
+
+onMounted(() => {
+  // Get user's useful god from DNA store
+  if (dnaStore.profile?.useful_god) {
+    userUsefulGod.value = dnaStore.profile.useful_god
+  }
+})
 </script>
+
 <style scoped>
-.education-view{display:flex;flex-direction:column;gap:16px;}
-.page-title{font-size:20px;font-weight:500;}
-.page-sub{color:var(--color-text2);font-size:13px;}
-.edu-list{display:flex;flex-direction:column;gap:10px;}
+.education-view {
+  padding: 24px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.view-header {
+  text-align: center;
+  margin-bottom: 32px;
+  padding-bottom: 24px;
+  border-bottom: 2px solid #f1f5f9;
+}
+
+.view-header h1 {
+  margin: 0 0 8px 0;
+  color: #1e293b;
+  font-size: 28px;
+}
+
+.subtitle {
+  margin: 0;
+  color: #64748b;
+  font-size: 16px;
+}
+
+.view-controls {
+  margin-bottom: 32px;
+  padding: 20px;
+  background: #f8fafc;
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  display: flex;
+  justify-content: center;
+}
+
+.content-grid {
+  display: grid;
+  grid-template-columns: 1fr 350px;
+  gap: 32px;
+}
+
+.main-content {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.section-divider {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #e5e7eb, transparent);
+  margin: 16px 0;
+}
+
+.trading-guide-section {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.trading-guide-section h2 {
+  margin: 0 0 16px 0;
+  color: #1e293b;
+  font-size: 24px;
+  text-align: center;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.sidebar-card {
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 20px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+}
+
+.sidebar-card h3 {
+  margin: 0 0 16px 0;
+  color: #1e293b;
+  font-size: 18px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #f1f5f9;
+}
+
+.tips-list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.tips-list li {
+  margin-bottom: 8px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.tips-list li:last-child {
+  margin-bottom: 0;
+}
+
+.tips-list strong {
+  color: #334155;
+}
+
+.symbols-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.symbol-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 6px;
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+}
+
+.symbol {
+  font-size: 20px;
+  min-width: 32px;
+  text-align: center;
+}
+
+.desc {
+  font-size: 14px;
+  color: #475569;
+}
+
+.practices-list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.practices-list li {
+  margin-bottom: 12px;
+  color: #475569;
+  line-height: 1.5;
+  padding-left: 8px;
+}
+
+.practices-list li:last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 1024px) {
+  .content-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .sidebar {
+    order: -1;
+  }
+}
+
+@media (max-width: 768px) {
+  .education-view {
+    padding: 16px;
+  }
+  
+  .view-header h1 {
+    font-size: 24px;
+  }
+}
 </style>
