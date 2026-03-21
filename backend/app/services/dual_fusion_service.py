@@ -250,16 +250,17 @@ class WatchlistRankingService:
             ticker_score   = ticker_data.get("cosmic_score", 50)
             ticker_element = ticker_data.get("element", "Earth")
 
-            # Base rank score (50/30/20)
-            base_rank = (
+            # ✅ KODE BENAR — BUG-12: Formula sesuai Blueprint §6.3
+            # Alignment multiplier HANYA berlaku pada komponen Global Score (×0.20)
+            alignment = self._fusion._get_alignment(useful_god, ticker_element)
+            
+            # Formula: (Personal×0.50) + (Ticker_Cosmic×0.30) + (Global×0.20 × Alignment_Mult)
+            rank_score = (
                 personal_score * self.PERSONAL_WEIGHT +
                 ticker_score   * self.TICKER_WEIGHT +
-                global_score   * self.GLOBAL_WEIGHT
+                global_score   * self.GLOBAL_WEIGHT * alignment["multiplier"]
             )
-
-            # Alignment multiplier
-            alignment = self._fusion._get_alignment(useful_god, ticker_element)
-            rank_score = round(min(100, base_rank * alignment["multiplier"]))
+            rank_score = round(max(0, min(100, rank_score)))
 
             # Fibonacci zone for this ticker
             fib_zone = _fib_engine.get_energy_zone(rank_score)

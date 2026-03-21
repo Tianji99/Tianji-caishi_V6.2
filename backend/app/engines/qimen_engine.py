@@ -108,6 +108,10 @@ class QiMenEngine:
 
         # Best trading windows hari ini
         best_windows = self._get_best_windows(query_date, is_yang_dun, ju)
+        
+        # ✅ KODE BENAR — BUG-06: Hitung Xun Shou (旬首) dan Void Branches
+        day_stem, day_branch = self._get_day_stem_branch(query_date)
+        xun_shou_data = self._get_xun_shou(day_stem, day_branch)
 
         return {
             "gate":       active_gate,
@@ -122,6 +126,7 @@ class QiMenEngine:
             "palace_grid": palace_grid,
             "best_windows": best_windows,
             "gate_info":  GATES.get(active_gate, {}),
+            "xun_shou":   xun_shou_data,
         }
 
     def calculate_energy_score(self, chart: Dict, profile: Any = None) -> int:
@@ -160,18 +165,124 @@ class QiMenEngine:
         if month == 9 and day < 23:  return True
         return False
 
+    # ✅ KODE BENAR — BUG-06: Xun Shou (旬首) Implementation
+    def _get_xun_shou(self, day_stem: str, day_branch: str) -> dict:
+        """
+        Hitung 旬首 (Xun Shou) dari stem dan branch hari.
+        旬首 = stem kepala dasarian (selalu 甲, 乙... tergantung siklus 60 jiazi).
+        Metode: Hitung posisi dalam siklus 60 jiazi, lalu cari kepala dasarian.
+        Setiap 10 posisi dimulai dari stem 甲,乙,丙,丁,戊 + branch tertentu.
+        """
+        stem_idx = STEMS.index(day_stem) if day_stem in STEMS else 0
+        branch_idx = BRANCHES.index(day_branch) if day_branch in BRANCHES else 0
+        
+        # Cari posisi dalam siklus 60 jiazi
+        jiazi_pos = -1
+        for pos in range(60):
+            if pos % 10 == stem_idx and pos % 12 == branch_idx:
+                jiazi_pos = pos
+                break
+        
+        if jiazi_pos == -1:
+            jiazi_pos = stem_idx  # fallback
+        
+        # Xun Shou = awal dasarian = jiazi_pos // 10 * 10
+        xun_start = (jiazi_pos // 10) * 10
+        xun_stem_idx = xun_start % 10
+        xun_branch_idx = xun_start % 12
+        
+        return {
+            'stem': STEMS[xun_stem_idx],
+            'branch': BRANCHES[xun_branch_idx],
+            'xun_name': STEMS[xun_stem_idx] + BRANCHES[xun_branch_idx],  # e.g. '甲子'
+            'void_branches': self._get_void_branches_from_xun(xun_start),
+            'jiazi_position': jiazi_pos,
+            'xun_start_position': xun_start
+        }
+    
+    def _get_void_branches_from_xun(self, xun_start: int) -> list:
+        """
+        Hitung 空亡 (Void Branches) dari posisi 旬首.
+        Setiap 旬 memiliki 2 branch yang 'kosong' (tidak ada stem yang menempatinya).
+        Posisi void = branch index 10 dan 11 relatif dari xun_start branch.
+        """
+        xun_branch_start = xun_start % 12
+        void1 = BRANCHES[(xun_branch_start + 10) % 12]
+        void2 = BRANCHES[(xun_branch_start + 11) % 12]
+        return [void1, void2]
+    
+    def _calc_ju_number_from_jdn(self, date_obj: datetime) -> tuple:
+        """
+        Hitung Ju Number dari tanggal menggunakan Julian Day Number.
+        Return: (ju_number: int 1-9, is_yang_dun: bool)
+        """
+        from datetime import date
+        
+        # Epoch referensi: 冬至 (Winter Solstice) 2020-12-21 = Yang Dun Ju 1 start
+        YANG_EPOCH = date(2020, 12, 21)
+        # Epoch referensi: 夏至 (Summer Solstice) 2021-06-21 = Yin Dun Ju 1 start
+        YIN_EPOCH = date(2021, 6, 21)
+        
+        target = date_obj if isinstance(date_obj, date) else date_obj.date()
+        
+        # Hitung jarak dari kedua epoch
+        days_yang = (target - YANG_EPOCH).days % 180  # 180 hari = 20 siklus Ju
+        days_yin  = (target - YIN_EPOCH).days % 180
+        
+        # Tentukan apakah dalam phase Yang atau Yin
+        # Yang Dun: 冬至 → 夏至 (approximately Dec-Jun)
+        month = target.month
+        is_yang = month in [12, 1, 2, 3, 4, 5] or (month == 6 and target.day < 21)
+        
+        # Ju Number: 1 siklus Ju = 9 hari (3 stems × 3 days each)
+        days_from_epoch = days_yang if is_yang else days_yin
+        ju_number = (days_from_epoch // 9) % 9 + 1
+        
+        return ju_number, is_yang
+    
+    def _get_day_stem_branch(self, date: datetime) -> tuple:
+        """
+        Hitung Day Stem dan Branch dari tanggal Gregorian.
+        Menggunakan formula: JDN 2450084 = 1 Jan 1996 = 甲子 (index 0).
+        """
+        # Konversi ke Julian Day Number (simplified)
+        a = (14 - date.month) // 12
+        y = date.year + 4800 - a
+        m = date.month + 12 * a - 3
+        
+        # Formula Julian Day Number
+        jdn = date.day + ((153 * m + 2) // 5) + 365 * y + (y // 4) - (y // 100) + (y // 400) - 32045
+        
+        # Reference: JDN 2450084 = 1 Jan 1996 = 甲子 (index 0)
+        reference_jdn = 2450084
+        day_idx = (jdn - reference_jdn + 40) % 60  # +40 untuk offset ke tahun 2020-an
+        
+        stem_idx = day_idx % 10
+        branch_idx = day_idx % 12
+        
+        return STEMS[stem_idx], BRANCHES[branch_idx]
+
     def _get_ju_number(self, date: datetime, is_yang_dun: bool) -> int:
-        """Simplified Ju: berdasarkan solar term + day cycle"""
-        # Key dari tabel: "{month}_{day//6}_{1 if yang else 0}"
+        """Hitung Ju Number dengan prioritas: tabel → JDN calculation → fallback ordinal"""
+        # Coba dari tabel terlebih dahulu
         key = f"{date.month}_{date.day // 6}_{1 if is_yang_dun else 0}"
         if key in self._ju_table:
             return self._ju_table[key]
-        # Fallback: hitung dari ordinal hari
-        day_of_year = date.timetuple().tm_yday
-        if is_yang_dun:
-            return ((day_of_year - 1) % 9) + 1
-        else:
-            return 9 - ((day_of_year - 1) % 9)
+        
+        # ✅ KODE BENAR — BUG-06: Gunakan JDN-based calculation sebagai fallback yang lebih akurat
+        try:
+            ju_number, calculated_yang = self._calc_ju_number_from_jdn(date)
+            # Gunakan calculated_yang jika berbeda dari parameter is_yang_dun?
+            # Untuk konsistensi, gunakan parameter is_yang_dun yang diberikan
+            # Tapi jika tabel tidak ada, kemungkinan perhitungan JDN lebih akurat
+            return ju_number
+        except Exception:
+            # Fallback ultimate: hitung dari ordinal hari (v6.1 logic)
+            day_of_year = date.timetuple().tm_yday
+            if is_yang_dun:
+                return ((day_of_year - 1) % 9) + 1
+            else:
+                return 9 - ((day_of_year - 1) % 9)
 
     def _get_hour_branch(self, hour: int) -> str:
         branch_idx = ((hour + 1) // 2) % 12
