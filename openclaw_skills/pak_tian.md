@@ -1,0 +1,1 @@
+/opt/tianji-caishe-v6.1/openclaw_skills/pak_tian_skill.md
