@@ -42,14 +42,14 @@ async def get_ai_context(
         logs = (
             db.query(EnergyLog)
             .filter(EnergyLog.user_id == current_user.id)
-            .order_by(EnergyLog.created_at.desc())
+            .order_by(EnergyLog.calculated_at.desc())
             .limit(30)
             .all()
         )
 
         energy_history = [
             {
-                "date": str(log.created_at.date()),
+                "date": str(log.calculated_at.date()),
                 "score": log.consensus_score,
                 "signal": log.signal,
             }

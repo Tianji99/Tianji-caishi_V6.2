@@ -52,6 +52,7 @@ STATIC_PRICES = {
     "BBRI": 4200,   "BBCA": 9400,   "TLKM": 3850,   "BMRI": 6750,
     "GOTO": 60,     "ANTM": 1620,   "PGAS": 1580,   "BSDE": 1310,
     "ADRO": 3750,   "ICBP": 10300,  "UNVR": 3150,   "ASII": 5350,
+    "INCO": 8000,   "PTBA": 3500,
     "AAPL": 225,    "MSFT": 410,    "NVDA": 870,     "TSLA": 170,
     "BTC":  83000,  "ETH":  3750,   "BNB":  415,     "SOL":  160,
     "XRP":  0.57,   "XAU":  2350,   "XAG":  28.0,
@@ -61,7 +62,7 @@ STATIC_PRICES = {
 
 STATIC_CHANGE = {
     "BBRI": 0.8,  "BBCA": 0.3,  "TLKM": -0.4, "BMRI": 0.7,
-    "GOTO": 1.5,  "BTC":  1.2,  "ETH":  1.8,  "XAU":  0.5,
+    "GOTO": 1.5,  "INCO": 0.5,  "PTBA": -0.3,  "BTC":  1.2,  "ETH":  1.8,  "XAU":  0.5,
     "SPX":  0.4,  "HSI":  -0.6, "IHSG": 0.3,  "DXY":  -0.2,
 }
 

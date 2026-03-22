@@ -204,14 +204,23 @@ def get_watchlist(
     # Bazi user
     useful = "Metal"  # default
     if current_user.profile:
-        try:
-            bazi_chart = _get_user_bazi(current_user.profile)
-            if bazi_chart:
-                useful = bazi_chart.get("useful_god", "Metal")
-            else:
-                useful = getattr(current_user.profile, 'useful_god', 'Metal') or "Metal"
-        except Exception:
-            useful = getattr(current_user.profile, 'useful_god', 'Metal') or "Metal"
+        # Priority 1: profile.useful_god (already computed and stored)
+        profile_useful = getattr(current_user.profile, 'useful_god', None)
+        if profile_useful:
+            useful = profile_useful
+            logger.error(f"DEBUG_USEFUL_FIX: using profile.useful_god = {useful}")
+        else:
+            # Priority 2: compute from bazi chart
+            try:
+                bazi_chart = _get_user_bazi(current_user.profile)
+                if bazi_chart:
+                    useful = bazi_chart.get("useful_god", "Metal")
+                    logger.error(f"DEBUG_USEFUL_FIX: using bazi_chart.useful_god = {useful}")
+                else:
+                    useful = "Metal"
+            except Exception:
+                useful = "Metal"
+    logger.error(f"DEBUG_USEFUL_FINAL: useful_god = {useful}")
 
     # Personal energy score (untuk rank formula)
     personal_score = 50
@@ -271,6 +280,7 @@ def get_watchlist(
     for i, item in enumerate(items):
         item["rank"] = i + 1
 
+    logger.warning(f"DEBUG_WATCHLIST: useful_god = {useful}, type = {type(useful)}, items count = {len(items)}")
     return {
         "items":        items,
         "useful_god":   useful,
