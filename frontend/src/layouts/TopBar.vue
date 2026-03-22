@@ -88,6 +88,8 @@ const PAGE_TITLES = {
   '/intelligence':{ title: '📊 Intelligence', sub: 'Analitik, Backtest & Risk' },
   '/analytics':   { title: '📊 Analytics', sub: 'Riwayat dan statistik' },
   '/energy-dna':  { title: '🧬 Profil Kosmik', sub: 'Identitas metafisika Anda' },
+  '/dna':         { title: '🧬 Profil Kosmik', sub: 'Identitas metafisika Anda' },
+  '/profil-kosmik': { title: '🧬 Profil Kosmik', sub: 'Identitas metafisika Anda' },
   '/education':   { title: '📚 Edukasi', sub: 'Pelajari sistem TianJi' },
   '/profile':     { title: '⚙ Profil & Pengaturan', sub: '' },
 }

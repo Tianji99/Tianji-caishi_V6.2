@@ -33,12 +33,17 @@ export const useWatchlistStore = defineStore('watchlist', () => {
     isLoading.value = true
     error.value     = null
     try {
-      const res = await api.get('/watchlist/')
-      // FIX: pastikan selalu array
-      watchlist.value = Array.isArray(res) ? res : (res?.items || res?.watchlist || [])
+      const res = await api.get('/market/watchlist/')
+      // Backend returns { items: [...], useful_god: ..., global_score: ... }
+      // items already contain ranked data with scores
+      ranked.value = Array.isArray(res?.items) ? res.items : []
+      // Extract symbols for watchlist array
+      watchlist.value = ranked.value.map(item => item.symbol).filter(Boolean)
+      // Also store useful_god, global_score if needed
     } catch (err) {
       error.value = err.response?.data?.detail || 'Gagal memuat watchlist'
       watchlist.value = []
+      ranked.value = []
     } finally {
       isLoading.value = false
     }
@@ -48,9 +53,10 @@ export const useWatchlistStore = defineStore('watchlist', () => {
     isLoading.value = true
     error.value     = null
     try {
-      const res       = await api.get('/watchlist/ranked')
-      ranked.value    = res.ranked || []
-      lastRankedAt.value = res.calculated_at
+      // Use the same endpoint as fetchWatchlist but only update ranked, not watchlist
+      const res = await api.get('/market/watchlist/')
+      ranked.value = Array.isArray(res?.items) ? res.items : []
+      lastRankedAt.value = res.updated_at || res.calculated_at
     } catch (err) {
       error.value = err.response?.data?.detail || 'Gagal memuat ranking'
       ranked.value = []
@@ -63,7 +69,7 @@ export const useWatchlistStore = defineStore('watchlist', () => {
     isLoading.value = true
     error.value     = null
     try {
-      await api.post('/watchlist/', null, { params: { symbol, notes } })
+      await api.post('/market/watchlist/', { symbol, notes })
       await fetchWatchlist()
       return true
     } catch (err) {
@@ -83,7 +89,7 @@ export const useWatchlistStore = defineStore('watchlist', () => {
     isLoading.value = true
     error.value     = null
     try {
-      await api.delete(`/watchlist/${symbol}`)
+      await api.delete(`/market/watchlist/${symbol}`)
       watchlist.value = watchlist.value.filter(t => t.symbol !== symbol)
       ranked.value    = ranked.value.filter(t => t.symbol !== symbol)
       return true

@@ -65,7 +65,7 @@
           <span class="sb-icon">📊</span>
           <span v-if="!isCollapsed" class="sb-label">Intelligence</span>
         </router-link>
-        <router-link to="/energy-dna" class="sb-item"
+        <router-link to="/dna" class="sb-item"
                      :class="{ active: $route.path.startsWith('/energy') || $route.path.startsWith('/dna') }">
           <span class="sb-icon">🧬</span>
           <span v-if="!isCollapsed" class="sb-label">Profil Kosmik</span>

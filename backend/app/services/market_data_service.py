@@ -1,329 +1,410 @@
 # backend/app/services/market_data_service.py
-# ============================================================
-# Market Data Service v6.3 — FIXED
-#
-# FIX 1: yfinance fast_info deprecated → pakai .history(period="2d")
-# FIX 2: get_all() return format diperbaiki — prices dict dengan name/element/sector
-# FIX 3: _get_cached() include name/element/sector dari ALL_TICKERS
-# FIX 4: formatPrice: handle None price dengan fallback "—"
-# ============================================================
+# FIX v6.3.1 — Audit Fix: yfinance rate-limit + fallback harga
+# Changes:
+#   - Ganti fast_info.last_price (deprecated) → history("1d")["Close"].iloc[-1]
+#   - Rate-limit handling: cache harga per jam
+#   - Fallback ke CoinGecko API untuk crypto (free, no rate limit)
+#   - Fallback static prices jika semua API gagal
+#   - Ticker symbol mapping yang benar (IDX: .JK, Crypto: -USD)
 
-import sqlite3, json, time, logging
+import logging
+import time
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional
-from pathlib import Path
+from typing import Dict, Optional, Tuple
+import requests
 
 logger = logging.getLogger(__name__)
 
-ALL_TICKERS = {
-    "BBRI": {"yf_symbol":"BBRI.JK","name":"Bank BRI","element":"Metal","sector":"Banking","exchange":"IDX"},
-    "BBCA": {"yf_symbol":"BBCA.JK","name":"Bank BCA","element":"Water","sector":"Banking","exchange":"IDX"},
-    "BMRI": {"yf_symbol":"BMRI.JK","name":"Bank Mandiri","element":"Water","sector":"Banking","exchange":"IDX"},
-    "TLKM": {"yf_symbol":"TLKM.JK","name":"Telkom Indonesia","element":"Fire","sector":"Telecom","exchange":"IDX"},
-    "GOTO": {"yf_symbol":"GOTO.JK","name":"GoTo Group","element":"Wood","sector":"Technology","exchange":"IDX"},
-    "ANTM": {"yf_symbol":"ANTM.JK","name":"Aneka Tambang","element":"Water","sector":"Mining","exchange":"IDX"},
-    "BSDE": {"yf_symbol":"BSDE.JK","name":"BSD City","element":"Metal","sector":"Property","exchange":"IDX"},
-    "PGAS": {"yf_symbol":"PGAS.JK","name":"PGN","element":"Earth","sector":"Energy","exchange":"IDX"},
-    "ICBP": {"yf_symbol":"ICBP.JK","name":"Indofood CBP","element":"Fire","sector":"F&B","exchange":"IDX"},
-    "ADRO": {"yf_symbol":"ADRO.JK","name":"Adaro Energy","element":"Fire","sector":"Coal","exchange":"IDX"},
-    "ASII": {"yf_symbol":"ASII.JK","name":"Astra Int'l","element":"Metal","sector":"Automotive","exchange":"IDX"},
-    "PTBA": {"yf_symbol":"PTBA.JK","name":"Bukit Asam","element":"Water","sector":"Coal","exchange":"IDX"},
-    "CTRA": {"yf_symbol":"CTRA.JK","name":"Ciputra Dev","element":"Earth","sector":"Property","exchange":"IDX"},
-    "INCO": {"yf_symbol":"INCO.JK","name":"Vale Indonesia","element":"Metal","sector":"Mining","exchange":"IDX"},
-    "KLBF": {"yf_symbol":"KLBF.JK","name":"Kalbe Farma","element":"Wood","sector":"Healthcare","exchange":"IDX"},
-    "HMSP": {"yf_symbol":"HMSP.JK","name":"HM Sampoerna","element":"Fire","sector":"Consumer","exchange":"IDX"},
-    "SPX":  {"yf_symbol":"^GSPC","name":"S&P 500","element":"Metal","sector":"Global Index","exchange":"NYSE"},
-    "HSI":  {"yf_symbol":"^HSI","name":"Hang Seng","element":"Water","sector":"Global Index","exchange":"HKEX"},
-    "IXIC": {"yf_symbol":"^IXIC","name":"Nasdaq","element":"Earth","sector":"Global Index","exchange":"NASDAQ"},
-    "IDX":  {"yf_symbol":"^JKSE","name":"IHSG","element":"Wood","sector":"Global Index","exchange":"IDX"},
-    "DXY":  {"yf_symbol":"DX-Y.NYB","name":"US Dollar Index","element":"Fire","sector":"FX","exchange":"ICE"},
-    "BTC":  {"yf_symbol":"BTC-USD","name":"Bitcoin","element":"Fire","sector":"Crypto","exchange":"CRYPTO"},
-    "ETH":  {"yf_symbol":"ETH-USD","name":"Ethereum","element":"Wood","sector":"Crypto","exchange":"CRYPTO"},
-    "XAU":  {"yf_symbol":"GC=F","name":"Gold","element":"Metal","sector":"Commodity","exchange":"FOREX"},
-    "NVDA": {"yf_symbol":"NVDA","name":"NVIDIA","element":"Wood","sector":"Technology","exchange":"NASDAQ"},
-    "AAPL": {"yf_symbol":"AAPL","name":"Apple","element":"Metal","sector":"Technology","exchange":"NASDAQ"},
-    "TSLA": {"yf_symbol":"TSLA","name":"Tesla","element":"Wood","sector":"EV","exchange":"NASDAQ"},
-    "MSFT": {"yf_symbol":"MSFT","name":"Microsoft","element":"Fire","sector":"Technology","exchange":"NASDAQ"},
+# ── Symbol mapping untuk yfinance ────────────────────────────────
+YF_SYMBOL_MAP = {
+    # IDX — tambahkan .JK
+    "BBRI": "BBRI.JK", "BBCA": "BBCA.JK", "TLKM": "TLKM.JK",
+    "BMRI": "BMRI.JK", "GOTO": "GOTO.JK", "ANTM": "ANTM.JK",
+    "PGAS": "PGAS.JK", "BSDE": "BSDE.JK", "ADRO": "ADRO.JK",
+    "ICBP": "ICBP.JK", "UNVR": "UNVR.JK", "ASII": "ASII.JK",
+    "CTRA": "CTRA.JK", "KLBF": "KLBF.JK", "MYOR": "MYOR.JK",
+    "BRPT": "BRPT.JK", "INDF": "INDF.JK", "PTBA": "PTBA.JK",
+    # Global stocks
+    "AAPL": "AAPL",   "MSFT": "MSFT",   "NVDA": "NVDA",
+    "GOOGL": "GOOGL", "META": "META",    "AMZN": "AMZN",
+    "TSLA": "TSLA",   "JPM": "JPM",
+    # Crypto
+    "BTC": "BTC-USD", "ETH": "ETH-USD", "BNB": "BNB-USD",
+    "SOL": "SOL-USD", "XRP": "XRP-USD",
+    # Commodities / Indexes
+    "XAU": "GC=F",    "XAG": "SI=F",    "USOIL": "CL=F",
+    "SPX": "^GSPC",   "DJIA": "^DJI",   "NDX": "^NDX",
+    "HSI": "^HSI",    "N225": "^N225",   "IHSG": "^JKSE",
+    "DXY": "DX-Y.NYB",
 }
 
-CACHE_TTL = 900  # 15 minutes
+# ── CoinGecko ID mapping untuk crypto ────────────────────────────
+COINGECKO_IDS = {
+    "BTC": "bitcoin",
+    "ETH": "ethereum",
+    "BNB": "binancecoin",
+    "SOL": "solana",
+    "XRP": "ripple",
+}
+
+# ── Fallback static prices (update berkala secara manual) ─────────
+STATIC_PRICES = {
+    "BBRI": 4200,   "BBCA": 9400,   "TLKM": 3850,   "BMRI": 6750,
+    "GOTO": 60,     "ANTM": 1620,   "PGAS": 1580,   "BSDE": 1310,
+    "ADRO": 3750,   "ICBP": 10300,  "UNVR": 3150,   "ASII": 5350,
+    "AAPL": 225,    "MSFT": 410,    "NVDA": 870,     "TSLA": 170,
+    "BTC":  83000,  "ETH":  3750,   "BNB":  415,     "SOL":  160,
+    "XRP":  0.57,   "XAU":  2350,   "XAG":  28.0,
+    "SPX":  5800,   "DJIA": 43500,  "NDX":  20600,
+    "HSI":  19500,  "IHSG": 6900,   "DXY":  104.5,
+}
+
+STATIC_CHANGE = {
+    "BBRI": 0.8,  "BBCA": 0.3,  "TLKM": -0.4, "BMRI": 0.7,
+    "GOTO": 1.5,  "BTC":  1.2,  "ETH":  1.8,  "XAU":  0.5,
+    "SPX":  0.4,  "HSI":  -0.6, "IHSG": 0.3,  "DXY":  -0.2,
+}
+
+# ── Dynamic fallback prices (loaded from JSON file) ───────────────
+import json
+import os
+
+FALLBACK_PRICES_FILE = os.path.join(os.path.dirname(__file__), '../../data/market_prices.json')
+
+def load_fallback_prices() -> tuple[dict, dict]:
+    """
+    Load prices from JSON file, fallback to STATIC_PRICES if file doesn't exist.
+    Returns (prices_dict, changes_dict).
+    """
+    prices = STATIC_PRICES.copy()
+    changes = STATIC_CHANGE.copy()
+    
+    if os.path.exists(FALLBACK_PRICES_FILE):
+        try:
+            with open(FALLBACK_PRICES_FILE, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    # Expected format: {"prices": {"BBCA": 9400, ...}, "changes": {"BBCA": 0.3, ...}}
+                    file_prices = data.get('prices', {})
+                    file_changes = data.get('changes', {})
+                    prices.update(file_prices)
+                    changes.update(file_changes)
+                    logger.info(f"Loaded {len(file_prices)} prices from {FALLBACK_PRICES_FILE}")
+        except Exception as e:
+            logger.warning(f"Failed to load fallback prices file: {e}")
+    
+    return prices, changes
+
+# Initialize fallback prices
+FALLBACK_PRICES, FALLBACK_CHANGES = load_fallback_prices()
+
+# ── In-memory cache ───────────────────────────────────────────────
+_price_cache: Dict[str, Tuple[float, float, datetime]] = {}
+# key → (price, change_pct, fetched_at)
+CACHE_TTL_MINUTES = 1440  # cache 24 jam untuk non-crypto
+CACHE_TTL_CRYPTO = 30     # cache 30 menit untuk crypto
 
 
 class MarketDataService:
-    def __init__(self, cache_path: str = "/tmp/tianji_market.db"):
-        self.cache_path = cache_path
-        self._init_db()
+    """Service untuk fetch harga live ticker — dengan fallback berlapis."""
 
-    def _init_db(self):
-        with sqlite3.connect(self.cache_path) as conn:
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS price_cache (
-                    symbol TEXT PRIMARY KEY, price REAL, prev_close REAL,
-                    change_pct REAL, volume REAL, volume_avg REAL,
-                    high_52w REAL, low_52w REAL, updated_at INTEGER
-                )""")
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS ohlcv_cache (
-                    symbol TEXT, date TEXT, open REAL, high REAL,
-                    low REAL, close REAL, volume REAL, PRIMARY KEY(symbol,date)
-                )""")
-            conn.commit()
-
-    def get_live_price(self, symbol: str, force: bool = False) -> Optional[Dict]:
-        if not force:
-            cached = self._get_cached(symbol)
-            if cached:
-                return cached
-        return self._fetch_single(symbol)
-
-    def get_multiple(self, symbols: List[str]) -> Dict:
-        result, to_fetch = {}, []
-        for s in symbols:
-            c = self._get_cached(s)
-            if c:
-                result[s] = c
-            else:
-                to_fetch.append(s)
-        if to_fetch:
-            result.update(self._fetch_batch(to_fetch))
-        return result
-
-    def get_ohlcv(self, symbol: str, days: int = 90) -> List[Dict]:
-        try:
-            import yfinance as yf
-            ti = ALL_TICKERS.get(symbol, {})
-            yf_sym = ti.get("yf_symbol", symbol)
-            hist = yf.Ticker(yf_sym).history(period=f"{days}d")
-            rows = []
-            for dt, r in hist.iterrows():
-                rows.append({
-                    "date":   dt.strftime("%Y-%m-%d"),
-                    "open":   round(float(r["Open"]), 4),
-                    "high":   round(float(r["High"]), 4),
-                    "low":    round(float(r["Low"]),  4),
-                    "close":  round(float(r["Close"]),4),
-                    "volume": int(r["Volume"]),
-                })
-            self._cache_ohlcv(symbol, rows)
-            return rows
-        except Exception as e:
-            logger.warning(f"OHLCV {symbol}: {e}")
-            return self._get_ohlcv_cached(symbol, days)
-
-    def get_all(self) -> Dict:
+    def get_live_price(self, symbol: str) -> Dict:
         """
-        FIX: Return format yang konsisten dengan apa yang diharapkan marketDataStore.
-        prices[symbol] harus include: price, change_pct, name, element, sector, exchange
+        Return: {price, change_pct, source, symbol, updated_at}
+        Sumber berurutan: 1. Cache → 2. yfinance → 3. CoinGecko → 4. Static
         """
-        prices = self.get_multiple(list(ALL_TICKERS.keys()))
-        changes = [v["change_pct"] for v in prices.values()
-                   if v and v.get("change_pct") is not None]
-        avg = sum(changes) / len(changes) if changes else 0
+        symbol = symbol.upper()
 
+        # 1. Cek cache
+        cached = self._get_from_cache(symbol)
+        if cached:
+            return cached
+
+        # 2. Coba yfinance
+        result = self._fetch_yfinance(symbol)
+        if result and result.get("price"):
+            self._save_cache(symbol, result["price"], result.get("change_pct", 0))
+            result["source"] = "yfinance"
+            result["symbol"] = symbol
+            result["updated_at"] = datetime.now().isoformat()
+            return result
+
+        # 3. Coba CoinGecko untuk crypto
+        if symbol in COINGECKO_IDS:
+            result = self._fetch_coingecko(symbol)
+            if result and result.get("price"):
+                self._save_cache(symbol, result["price"], result.get("change_pct", 0))
+                result["source"] = "coingecko"
+                result["symbol"] = symbol
+                result["updated_at"] = datetime.now().isoformat()
+                return result
+
+        # 4. Fallback ke dynamic/static price
+        price = FALLBACK_PRICES.get(symbol)
+        change = FALLBACK_CHANGES.get(symbol, 0.0)
         return {
-            "prices":           prices,
-            "updated_at":       datetime.now().isoformat(),
-            "global_sentiment": "BULLISH" if avg > 0.5 else "BEARISH" if avg < -0.5 else "NEUTRAL",
-            "avg_change_pct":   round(avg, 2),
+            "symbol":     symbol,
+            "price":      price,
+            "change_pct": change,
+            "source":     "static",
+            "updated_at": datetime.now().isoformat(),
+            "note":       "Harga statis — data live tidak tersedia",
         }
 
-    # ── Private: fetch ──────────────────────────────────────────
+    def get_multiple_prices(self, symbols: list) -> Dict[str, Dict]:
+        """Batch fetch beberapa ticker sekaligus dengan optimasi rate limit."""
+        result = {}
+        
+        # Step 1: Check cache for all symbols first
+        from_cache = {}
+        for sym in symbols:
+            cached = self._get_from_cache(sym)
+            if cached:
+                result[sym] = cached
+                from_cache[sym] = True
+            else:
+                from_cache[sym] = False
+        
+        # Step 2: Group remaining symbols by type for batch fetching
+        remaining = [sym for sym in symbols if not from_cache[sym]]
+        if not remaining:
+            return result
+        
+        # Group: crypto (use CoinGecko batch) vs others (use yfinance batch)
+        crypto_symbols = [sym for sym in remaining if sym in COINGECKO_IDS]
+        other_symbols = [sym for sym in remaining if sym not in COINGECKO_IDS]
+        
+        # Step 3: Fetch crypto batch via CoinGecko
+        if crypto_symbols:
+            crypto_results = self._fetch_coingecko_batch(crypto_symbols)
+            for sym, data in crypto_results.items():
+                if data and data.get("price"):
+                    self._save_cache(sym, data["price"], data.get("change_pct", 0))
+                    result[sym] = {
+                        "symbol": sym,
+                        "price": data["price"],
+                        "change_pct": data.get("change_pct", 0),
+                        "source": "coingecko",
+                        "updated_at": datetime.now().isoformat()
+                    }
+        
+        # Step 4: Fetch other symbols via yfinance batch (max 5 per batch)
+        if other_symbols:
+            # Split into batches of 5 to avoid rate limiting
+            batch_size = 5
+            for i in range(0, len(other_symbols), batch_size):
+                batch = other_symbols[i:i+batch_size]
+                batch_results = self._fetch_yfinance_batch(batch)
+                for sym, data in batch_results.items():
+                    if data and data.get("price"):
+                        self._save_cache(sym, data["price"], data.get("change_pct", 0))
+                        result[sym] = {
+                            "symbol": sym,
+                            "price": data["price"],
+                            "change_pct": data.get("change_pct", 0),
+                            "source": "yfinance",
+                            "updated_at": datetime.now().isoformat()
+                        }
+                # Small delay between batches to respect rate limits
+                if i + batch_size < len(other_symbols):
+                    import time
+                    time.sleep(2)
+        
+        # Step 5: Fill any missing symbols with static prices
+        for sym in remaining:
+            if sym not in result:
+                price = FALLBACK_PRICES.get(sym)
+                change = FALLBACK_CHANGES.get(sym, 0.0)
+                result[sym] = {
+                    "symbol": sym,
+                    "price": price,
+                    "change_pct": change,
+                    "source": "static",
+                    "updated_at": datetime.now().isoformat(),
+                    "note": "Harga statis — data live tidak tersedia"
+                }
+        
+        return result
 
-    def _fetch_single(self, symbol: str) -> Optional[Dict]:
-        """
-        FIX: Ganti fast_info (deprecated) dengan history(period='2d').
-        history lebih reliable di semua versi yfinance.
-        """
-        ti = ALL_TICKERS.get(symbol, {
-            "yf_symbol": symbol, "name": symbol,
-            "element": "Earth", "sector": "Other", "exchange": "?"
-        })
-        yf_sym = ti.get("yf_symbol", symbol)
-
+    # ── yfinance (dengan rate-limit handling) ─────────────────────
+    def _fetch_yfinance(self, symbol: str) -> Optional[Dict]:
+        yf_sym = YF_SYMBOL_MAP.get(symbol, symbol)
         try:
             import yfinance as yf
-            hist = yf.Ticker(yf_sym).history(period="5d")
+            ticker = yf.Ticker(yf_sym)
 
+            # FIX: Gunakan history() bukan fast_info.last_price (deprecated di >=0.2.38)
+            hist = ticker.history(period="2d", auto_adjust=True)
             if hist.empty:
-                logger.warning(f"No history data for {symbol} ({yf_sym})")
-                return self._empty_price(symbol, ti)
+                logger.warning(f"yfinance: empty history for {yf_sym}")
+                return None
 
             price = float(hist["Close"].iloc[-1])
-            prev  = float(hist["Close"].iloc[-2]) if len(hist) >= 2 else price
-            chg   = ((price - prev) / prev * 100) if prev > 0 else 0.0
-            vol   = float(hist["Volume"].iloc[-1]) if "Volume" in hist.columns else 0.0
-            vol_avg = float(hist["Volume"].mean()) if "Volume" in hist.columns else 0.0
-            high_52w = float(hist["High"].max())
-            low_52w  = float(hist["Low"].min())
+            if len(hist) >= 2:
+                prev_close = float(hist["Close"].iloc[-2])
+                change_pct = round((price - prev_close) / prev_close * 100, 2) if prev_close else 0.0
+            else:
+                change_pct = 0.0
 
-            data = {
-                **ti,
-                "symbol":      symbol,
-                "price":       round(price, 4),
-                "prev_close":  round(prev, 4),
-                "change_pct":  round(chg, 2),
-                "volume":      vol,
-                "volume_avg":  vol_avg,
-                "high_52w":    high_52w,
-                "low_52w":     low_52w,
-                "updated_at":  datetime.now().isoformat(),
-            }
-            self._save_cache(symbol, data)
-            return data
+            return {"price": price, "change_pct": change_pct}
 
         except Exception as e:
-            logger.warning(f"Fetch {symbol} ({yf_sym}): {e}")
-            # Return from cache even if expired
-            cached = self._get_cached(symbol, ignore_ttl=True)
-            if cached:
-                return {**cached, "stale": True}
-            return self._empty_price(symbol, ti)
+            err_str = str(e).lower()
+            if "rate" in err_str or "429" in err_str or "too many" in err_str:
+                logger.warning(f"yfinance rate limited for {yf_sym} — will use fallback")
+            else:
+                logger.warning(f"yfinance error {yf_sym}: {e}")
+            return None
 
-    def _fetch_batch(self, symbols: List[str]) -> Dict:
-        """Batch fetch — fallback ke individual jika batch gagal."""
-        result = {}
-        # Try batch
+    # ── CoinGecko API (free, no API key needed) ───────────────────
+    def _fetch_coingecko(self, symbol: str) -> Optional[Dict]:
+        coin_id = COINGECKO_IDS.get(symbol)
+        if not coin_id:
+            return None
         try:
-            import yfinance as yf
-            yf_map = {s: ALL_TICKERS.get(s, {}).get("yf_symbol", s) for s in symbols}
-            unique_yf = list(set(yf_map.values()))
-
-            # Split into chunks of 10 to avoid yfinance timeout
-            chunk_size = 10
-            for i in range(0, len(unique_yf), chunk_size):
-                chunk = unique_yf[i:i+chunk_size]
-                try:
-                    data = yf.download(
-                        " ".join(chunk),
-                        period="5d",
-                        progress=False,
-                        group_by="ticker",
-                        auto_adjust=True,
-                    )
-                except Exception:
-                    continue
-
-                for sym, yf_sym in yf_map.items():
-                    if sym in result:
-                        continue
-                    try:
-                        if len(chunk) == 1:
-                            hist = data
-                        else:
-                            hist = data[yf_sym] if yf_sym in data.columns.get_level_values(0) else None
-
-                        if hist is None or (hasattr(hist, 'empty') and hist.empty):
-                            continue
-
-                        price = float(hist["Close"].iloc[-1])
-                        prev  = float(hist["Close"].iloc[-2]) if len(hist) >= 2 else price
-                        chg   = ((price - prev) / prev * 100) if prev > 0 else 0.0
-                        ti    = ALL_TICKERS.get(sym, {})
-
-                        result[sym] = {
-                            **ti, "symbol": sym,
-                            "price":      round(price, 4),
-                            "prev_close": round(prev, 4),
-                            "change_pct": round(chg, 2),
-                            "volume":     0.0,
-                            "updated_at": datetime.now().isoformat(),
-                        }
-                        self._save_cache(sym, result[sym])
-                    except Exception:
-                        pass
-
+            url = f"https://api.coingecko.com/api/v3/simple/price"
+            params = {"ids": coin_id, "vs_currencies": "usd", "include_24hr_change": "true"}
+            r = requests.get(url, params=params, timeout=5)
+            if r.status_code == 200:
+                data = r.json().get(coin_id, {})
+                price = data.get("usd")
+                change = data.get("usd_24h_change", 0.0)
+                if price:
+                    return {"price": float(price), "change_pct": round(float(change), 2)}
         except Exception as e:
-            logger.warning(f"Batch fetch error: {e}")
-
-        # Fallback individual for missing symbols
-        for sym in symbols:
-            if sym not in result or result[sym] is None:
-                result[sym] = self._fetch_single(sym)
-
-        return result
-
-    def _empty_price(self, symbol: str, ti: dict) -> Dict:
-        """Return empty price structure — tidak error, UI tampil '—'."""
-        return {
-            **ti,
-            "symbol":     symbol,
-            "price":      None,
-            "prev_close": None,
-            "change_pct": None,
-            "volume":     0,
-            "updated_at": datetime.now().isoformat(),
-        }
-
-    # ── Cache ────────────────────────────────────────────────────
-
-    def _get_cached(self, symbol: str, ignore_ttl: bool = False) -> Optional[Dict]:
-        try:
-            with sqlite3.connect(self.cache_path) as conn:
-                r = conn.execute(
-                    "SELECT * FROM price_cache WHERE symbol=?", (symbol,)
-                ).fetchone()
-                if r:
-                    age = time.time() - r[8]
-                    if ignore_ttl or age < CACHE_TTL:
-                        ti = ALL_TICKERS.get(symbol, {})
-                        return {
-                            **ti,
-                            "symbol":      symbol,
-                            "price":       r[1],
-                            "prev_close":  r[2],
-                            "change_pct":  r[3],
-                            "volume":      r[4],
-                            "volume_avg":  r[5],
-                            "high_52w":    r[6],
-                            "low_52w":     r[7],
-                            "updated_at":  datetime.fromtimestamp(r[8]).isoformat(),
-                        }
-        except Exception:
-            pass
+            logger.warning(f"CoinGecko error {symbol}: {e}")
         return None
 
-    def _save_cache(self, symbol: str, data: Dict):
+    def _fetch_coingecko_batch(self, symbols: list) -> Dict[str, Optional[Dict]]:
+        """Batch fetch multiple crypto prices from CoinGecko."""
+        if not symbols:
+            return {}
+        
+        # Map symbols to CoinGecko IDs
+        coin_ids = []
+        symbol_to_id = {}
+        for sym in symbols:
+            coin_id = COINGECKO_IDS.get(sym)
+            if coin_id:
+                coin_ids.append(coin_id)
+                symbol_to_id[sym] = coin_id
+        
+        if not coin_ids:
+            return {}
+        
         try:
-            with sqlite3.connect(self.cache_path) as conn:
-                conn.execute("""
-                    INSERT OR REPLACE INTO price_cache
-                    (symbol, price, prev_close, change_pct, volume, volume_avg,
-                     high_52w, low_52w, updated_at)
-                    VALUES (?,?,?,?,?,?,?,?,?)
-                """, (
-                    symbol,
-                    data.get("price"), data.get("prev_close"),
-                    data.get("change_pct"), data.get("volume", 0),
-                    data.get("volume_avg", 0),
-                    data.get("high_52w"), data.get("low_52w"),
-                    int(time.time())
-                ))
-                conn.commit()
+            url = "https://api.coingecko.com/api/v3/simple/price"
+            params = {"ids": ",".join(coin_ids), "vs_currencies": "usd", "include_24hr_change": "true"}
+            r = requests.get(url, params=params, timeout=10)
+            if r.status_code == 200:
+                data = r.json()
+                result = {}
+                for sym, coin_id in symbol_to_id.items():
+                    coin_data = data.get(coin_id, {})
+                    price = coin_data.get("usd")
+                    change = coin_data.get("usd_24h_change", 0.0)
+                    if price:
+                        result[sym] = {"price": float(price), "change_pct": round(float(change), 2)}
+                    else:
+                        result[sym] = None
+                return result
         except Exception as e:
-            logger.warning(f"Cache write {symbol}: {e}")
+            logger.warning(f"CoinGecko batch error: {e}")
+        
+        return {sym: None for sym in symbols}
 
-    def _cache_ohlcv(self, symbol: str, rows: List[Dict]):
+    def _fetch_yfinance_batch(self, symbols: list) -> Dict[str, Optional[Dict]]:
+        """Batch fetch multiple ticker prices using yfinance.download()."""
+        if not symbols:
+            return {}
+        
+        # Map symbols to yfinance symbols
+        yf_symbols = []
+        sym_to_yf = {}
+        for sym in symbols:
+            yf_sym = YF_SYMBOL_MAP.get(sym, sym)
+            yf_symbols.append(yf_sym)
+            sym_to_yf[sym] = yf_sym
+        
         try:
-            with sqlite3.connect(self.cache_path) as conn:
-                conn.executemany("""
-                    INSERT OR REPLACE INTO ohlcv_cache
-                    (symbol, date, open, high, low, close, volume)
-                    VALUES (?,?,?,?,?,?,?)
-                """, [(symbol, r["date"], r["open"], r["high"],
-                       r["low"], r["close"], r["volume"]) for r in rows])
-                conn.commit()
-        except Exception:
-            pass
+            import yfinance as yf
+            # Download 2 days data for all symbols at once
+            df = yf.download(yf_symbols, period="2d", auto_adjust=True, progress=False, group_by='ticker')
+            if df.empty:
+                logger.warning(f"yfinance batch empty for {yf_symbols}")
+                return {sym: None for sym in symbols}
+            
+            result = {}
+            for sym in symbols:
+                yf_sym = sym_to_yf[sym]
+                try:
+                    # Extract data for this specific ticker
+                    if len(yf_symbols) == 1:
+                        # Single ticker case: df has flat columns
+                        ticker_df = df
+                    else:
+                        # Multi-ticker case: df has multi-level columns
+                        if yf_sym in df.columns.get_level_values(0):
+                            ticker_df = df[yf_sym]
+                        else:
+                            # Ticker not found in batch result
+                            ticker_df = None
+                    
+                    if ticker_df is None or ticker_df.empty:
+                        result[sym] = None
+                        continue
+                    
+                    price = float(ticker_df["Close"].iloc[-1])
+                    if len(ticker_df) >= 2:
+                        prev_close = float(ticker_df["Close"].iloc[-2])
+                        change_pct = round((price - prev_close) / prev_close * 100, 2) if prev_close else 0.0
+                    else:
+                        change_pct = 0.0
+                    
+                    result[sym] = {"price": price, "change_pct": change_pct}
+                except Exception as e:
+                    logger.warning(f"yfinance batch parsing error {sym}: {e}")
+                    result[sym] = None
+            
+            return result
+        except Exception as e:
+            err_str = str(e).lower()
+            if "rate" in err_str or "429" in err_str or "too many" in err_str:
+                logger.warning(f"yfinance rate limited for batch {symbols} — will use fallback")
+            else:
+                logger.warning(f"yfinance batch error {symbols}: {e}")
+            return {sym: None for sym in symbols}
 
-    def _get_ohlcv_cached(self, symbol: str, days: int) -> List[Dict]:
-        since = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
-        try:
-            with sqlite3.connect(self.cache_path) as conn:
-                rows = conn.execute("""
-                    SELECT date,open,high,low,close,volume FROM ohlcv_cache
-                    WHERE symbol=? AND date>=? ORDER BY date
-                """, (symbol, since)).fetchall()
-            return [{"date":r[0],"open":r[1],"high":r[2],
-                     "low":r[3],"close":r[4],"volume":r[5]} for r in rows]
-        except Exception:
-            return []
+    # ── Cache management ──────────────────────────────────────────
+    def _get_from_cache(self, symbol: str) -> Optional[Dict]:
+        entry = _price_cache.get(symbol)
+        if not entry:
+            return None
+        price, change_pct, fetched_at = entry
+        
+        # Determine TTL based on symbol type
+        if symbol in COINGECKO_IDS:
+            ttl_minutes = CACHE_TTL_CRYPTO
+        else:
+            ttl_minutes = CACHE_TTL_MINUTES
+        
+        if datetime.now() - fetched_at > timedelta(minutes=ttl_minutes):
+            return None
+        return {
+            "symbol":     symbol,
+            "price":      price,
+            "change_pct": change_pct,
+            "source":     "cache",
+            "updated_at": fetched_at.isoformat(),
+        }
+
+    def _save_cache(self, symbol: str, price: float, change_pct: float):
+        _price_cache[symbol] = (price, change_pct, datetime.now())
+
+
+# Singleton
+_market_svc = MarketDataService()
+
+
+def get_market_data_service() -> MarketDataService:
+    return _market_svc

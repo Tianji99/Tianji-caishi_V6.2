@@ -58,41 +58,6 @@
         style="margin-bottom: 12px"
       />
 
-      <!-- Quick Explanation Panel -->
-      <EducationPanel
-        v-if="educationStore.showExplanations"
-        panel-id="oracle-quick-guide"
-        title="📊 Memahami Dashboard Oracle"
-        icon="🎯"
-        :description="'Skor energi ' + (energyStore.consensusScore ?? 50) + '/100 dikalkulasi dari 5 sistem metafisika. ' + (energyStore.isVetoed ? 'Veto aktif: ' + (energyStore.veto?.reasons?.join(', ') || '') : 'Tidak ada veto.')"
-        :sections="[
-          {
-            title: 'Skor Energi (0-100)',
-            content: 'Konsensus dari BaZi, Zi Wei, Qi Men, Feng Shui, dan Liu Yao. Semakin tinggi skor, semakin positif energi untuk trading.'
-          },
-          {
-            title: 'Sinyal Trading',
-            content: energyStore.signal?.action || 'BELI/JUAL/TAHAN direkomendasikan berdasarkan skor energi dan alignment.'
-          },
-          {
-            title: 'Fusion System',
-            content: 'v6.3: Kombinasi 60% energi personal + 40% energi market dengan alignment multipliers + location layer (7%).'
-          }
-        ]"
-        :examples="[
-          {
-            title: 'Contoh Skor Tinggi (80+)',
-            description: 'Energi sangat positif → Position size 5-8%, sinyal BELI kuat'
-          },
-          {
-            title: 'Contoh Skor Rendah (40-)',
-            description: 'Energi negatif → No position, sinyal TAHAN atau JUAL'
-          }
-        ]"
-        footer="Gunakan sinyal sebagai panduan, selalu terapkan risk management pribadi."
-        style="margin-bottom: 16px"
-      />
-
       <!-- Executive Summary -->
       <ExecutiveSummary
         :headline="summary.headline"
@@ -110,6 +75,12 @@
       />
 
       <!-- Engine cards grid -->
+      <div class="engine-explanation" style="margin-bottom: 12px; font-size: 13px; color: var(--color-text2);">
+        Skor energi konsensus (0-100) dihitung dari 5 sistem metafisika Tiongkok: 
+        <strong>BaZi</strong> (八字), <strong>Zi Wei</strong> (紫微), <strong>Qi Men</strong> (奇门), 
+        <strong>Feng Shui</strong> (风水), dan <strong>Liu Yao</strong> (六爻). 
+        Semakin tinggi skor, semakin positif energi untuk trading hari ini.
+      </div>
       <div class="engines-grid">
         <ConsensusCard
           :score="energyStore.consensusScore"

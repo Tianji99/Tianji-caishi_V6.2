@@ -10,6 +10,13 @@ from typing import Dict, Optional, Any
 # Re-use existing Ba Zi engine logic
 from .bazi_engine import BaZiEngine
 from .almanac_engine import AlmanacEngine
+from ..services.market_data_service_v63 import ALL_TICKERS
+
+# Global indexes subset
+GLOBAL_INDEXES = {k: v for k, v in ALL_TICKERS.items() if v.get("sector") == "Global Index"}
+
+# Re-export for other modules
+__all__ = ['MarketCosmicEngine', 'ALL_TICKERS', 'GLOBAL_INDEXES']
 
 _bazi  = BaZiEngine()
 _alm   = AlmanacEngine()
@@ -79,6 +86,20 @@ class MarketCosmicEngine:
     Score = IPO Ba Zi alignment × sector cycle × annual flying star × da yun
     """
 
+    @staticmethod
+    def _parse_date(date_val) -> date:
+        """Parse date input (string, date, datetime) to date object."""
+        from datetime import datetime as dt, date
+        if isinstance(date_val, date):
+            return date_val
+        if isinstance(date_val, str):
+            try:
+                return dt.strptime(date_val, "%Y-%m-%d").date()
+            except Exception:
+                pass
+        # Fallback to default date
+        return date(2000, 1, 1)
+
     def score_ticker(self, ipo_date: date,
                      ticker_element: str,
                      sector: str,
@@ -98,9 +119,12 @@ class MarketCosmicEngine:
         """
         if current_date is None:
             current_date = datetime.now()
+        
+        # Ensure ipo_date is a date object (parse if string)
+        ipo_date_parsed = self._parse_date(ipo_date)
 
         # 1. IPO Ba Zi Score (40% weight)
-        ipo_bazi_score = self._calc_ipo_bazi_score(ipo_date, current_date)
+        ipo_bazi_score = self._calc_ipo_bazi_score(ipo_date_parsed, current_date)
 
         # 2. Sector Cycle Score (30% weight)
         sector_score = self._calc_sector_score(ticker_element, current_date.year)
@@ -109,7 +133,7 @@ class MarketCosmicEngine:
         annual_star_score = self._calc_annual_star_score(ticker_element, current_date.year)
 
         # 4. Da Yun (Decade Cycle) Score (10% weight)
-        da_yun_score = self._calc_da_yun_score(ipo_date, current_date)
+        da_yun_score = self._calc_da_yun_score(ipo_date_parsed, current_date)
 
         # Weighted composite
         cosmic_score = round(
@@ -151,13 +175,69 @@ class MarketCosmicEngine:
             "useful_god_user": useful_god_user,
         }
 
+    def score_ticker_symbol(self, symbol: str, 
+                            current_date: Optional[datetime] = None,
+                            almanac: Optional[Dict] = None,
+                            useful_god_user: Optional[str] = None) -> Dict:
+        """
+        Calculate cosmic score for a ticker symbol (lookup IPO data from registry).
+        Compatible with existing market_v2.py calls that pass symbol + datetime + almanac.
+        
+        Args:
+            symbol: Ticker symbol (e.g., "BBCA", "BTC")
+            current_date: Analysis date (default: now)
+            almanac: Almanac dict (unused, kept for compatibility)
+            useful_god_user: User's Useful God for alignment multiplier
+            
+        Returns: Detailed cosmic score breakdown with name, sector, element.
+        """
+        if current_date is None:
+            current_date = datetime.now()
+        
+        # Lookup ticker info from registry
+        symbol_upper = symbol.upper()
+        ticker_info = ALL_TICKERS.get(symbol_upper, {})
+        
+        # Parse IPO date (string "YYYY-MM-DD" → date object)
+        ipo_date_str = ticker_info.get("ipo_date", "2000-01-01")
+        try:
+            from datetime import datetime as dt
+            ipo_date = dt.strptime(ipo_date_str, "%Y-%m-%d").date()
+        except Exception:
+            ipo_date = date(2000, 1, 1)  # fallback
+        
+        element = ticker_info.get("element", "Earth")
+        sector = ticker_info.get("sector", "Unknown")
+        name = ticker_info.get("name", symbol_upper)
+        
+        # Calculate score using core score_ticker method
+        score_result = self.score_ticker(
+            ipo_date=ipo_date,
+            ticker_element=element,
+            sector=sector,
+            current_date=current_date,
+            useful_god_user=useful_god_user,
+        )
+        
+        # Merge registry info with score result
+        return {
+            **score_result,
+            "symbol": symbol_upper,
+            "name": name,
+            "sector": sector,
+            "element": element,
+            "ipo_date": ipo_date.isoformat() if isinstance(ipo_date, date) else ipo_date_str,
+        }
+
     def _calc_ipo_bazi_score(self, ipo_date: date, current_date: datetime) -> float:
         """
         Score = how well today's energy aligns with the IPO Ba Zi chart.
         Uses same logic as personal energy score but for the ticker's birth date.
         """
         try:
-            ipo_dt = datetime(ipo_date.year, ipo_date.month, ipo_date.day, 12, 0)
+            # Ensure ipo_date is a date object (parse if string)
+            ipo_date_parsed = self._parse_date(ipo_date)
+            ipo_dt = datetime(ipo_date_parsed.year, ipo_date_parsed.month, ipo_date_parsed.day, 12, 0)
             chart = _bazi.calculate_chart(
                 ipo_dt, ipo_dt.time(), "Market", "male", 0.0, 0.0
             )
@@ -206,12 +286,14 @@ class MarketCosmicEngine:
         Da Yun (大運) score for the ticker — which decade cycle is it in?
         Similar to personal luck pillar: some decades are ascending, some descending.
         """
-        years_since_ipo = current_date.year - ipo_date.year
+        # Ensure ipo_date is a date object
+        ipo_date_parsed = self._parse_date(ipo_date)
+        years_since_ipo = current_date.year - ipo_date_parsed.year
         decade_num = years_since_ipo // 10  # which decade we're in
 
         # Get day stem of IPO for directional assessment
         try:
-            ipo_dt = datetime(ipo_date.year, ipo_date.month, ipo_date.day)
+            ipo_dt = datetime(ipo_date_parsed.year, ipo_date_parsed.month, ipo_date_parsed.day)
             day_stem, _ = _bazi._get_day_pillar(ipo_dt.year, ipo_dt.month, ipo_dt.day)
             stem_idx = STEMS.index(day_stem)
 
@@ -301,4 +383,69 @@ class MarketCosmicEngine:
             "leader": max(results.items(), key=lambda x: x[1]["cosmic_score"])[0],
             "laggard": min(results.items(), key=lambda x: x[1]["cosmic_score"])[0],
             "calculated_at": current_date.isoformat(),
+        }
+
+    def get_market_sentiment(self, current_date: Optional[datetime] = None,
+                             almanac_data: Optional[Dict] = None) -> Dict:
+        """
+        Alias for score_global_indices for backward compatibility.
+        Returns same structure but with 'indexes' key (plural) for frontend compatibility.
+        """
+        result = self.score_global_indices(current_date)
+        # Rename 'indices' to 'indexes' for frontend compatibility
+        result["indexes"] = result.pop("indices")
+        return result
+
+    def calculate_index_cosmic_score(self, symbol: str, target_date: datetime, 
+                                     almanac_data: Optional[Dict] = None) -> Dict:
+        """
+        Calculate cosmic score for a ticker symbol on a specific date.
+        Used by timing forecast router.
+        
+        Args:
+            symbol: Ticker symbol (e.g., "BBCA", "BTC")
+            target_date: Date for which to calculate score
+            almanac_data: Pre‑calculated almanac data (optional)
+            
+        Returns:
+            Dict with cosmic_score and other metadata
+        """
+        # Global indices have known IPO dates
+        GLOBAL_INDEX_DATA = {
+            "SPX":  {"ipo_date": date(1957, 3, 4),  "element": "Metal"},
+            "HSI":  {"ipo_date": date(1969, 11, 24), "element": "Water"},
+            "IDX":  {"ipo_date": date(1977, 8, 10), "element": "Wood"},
+            "IXIC": {"ipo_date": date(1971, 2, 5),  "element": "Earth"},
+            "DXY":  {"ipo_date": date(1973, 1, 1),  "element": "Fire"},
+            "BTC":  {"ipo_date": date(2009, 1, 3),  "element": "Fire"},
+        }
+        
+        if symbol.upper() in GLOBAL_INDEX_DATA:
+            data = GLOBAL_INDEX_DATA[symbol.upper()]
+            ipo_date = data["ipo_date"]
+            element = data["element"]
+            sector = "Global Index"
+        else:
+            # Fallback to ALL_TICKERS registry
+            ticker_info = ALL_TICKERS.get(symbol.upper(), {})
+            element = ticker_info.get("element", "Earth")
+            sector = ticker_info.get("sector", "Unknown")
+            # Default IPO date: 2000‑01‑01 for unknown tickers
+            ipo_date = date(2000, 1, 1)
+        
+        # Calculate score using existing score_ticker method
+        score_result = self.score_ticker(
+            ipo_date=ipo_date,
+            ticker_element=element,
+            sector=sector,
+            current_date=target_date,
+            useful_god_user=None,  # No user alignment for generic ticker forecast
+        )
+        
+        # Return simplified structure expected by timing forecast router
+        return {
+            "cosmic_score": score_result["cosmic_score"],
+            "aligned_score": score_result["aligned_score"],
+            "element": element,
+            "sector": sector,
         }

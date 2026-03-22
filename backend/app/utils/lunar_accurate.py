@@ -241,3 +241,79 @@ def get_solar_term_date(year: int, term_name: str) -> date:
     month_val = e - 1 if e < 14 else e - 13
     year_val  = c - 4716 if month_val > 2 else c - 4715
     return date(year_val, month_val, day_val)
+
+
+# ─── ADDITIONAL FUNCTIONS FOR BaZi ENGINE ────────────────────────────────────────
+
+def get_next_solar_term(input_date: date) -> date:
+    """
+    Get the date of the next solar term after the given date.
+    Used for Luck Pillar calculation in BaZi.
+    """
+    year = input_date.year
+    target_jd = _jd(input_date.year, input_date.month, input_date.day, 12.0)
+    
+    # Check solar terms in current year and next year
+    min_diff = float('inf')
+    result_date = None
+    
+    for y in (year, year + 1):
+        for term_idx in range(24):
+            term_jd = _get_solar_term_jd(y, term_idx)
+            diff = term_jd - target_jd
+            if diff > 0 and diff < min_diff:
+                min_diff = diff
+                # Convert JD to date
+                term_jd = term_jd + 0.5
+                z = int(term_jd)
+                a = z if z < 2299161 else z - int((z - 1867216.25) / 36524.25) + int(int((z - 1867216.25) / 36524.25) / 4) + 1
+                b = a + 1524
+                c = int((b - 122.1) / 365.25)
+                d = int(365.25 * c)
+                e = int((b - d) / 30.6001)
+                day_val   = b - d - int(30.6001 * e)
+                month_val = e - 1 if e < 14 else e - 13
+                year_val  = c - 4716 if month_val > 2 else c - 4715
+                result_date = date(year_val, month_val, day_val)
+    
+    if result_date is None:
+        # Fallback: 30 days later
+        return input_date + timedelta(days=30)
+    return result_date
+
+
+def get_prev_solar_term(input_date: date) -> date:
+    """
+    Get the date of the previous solar term before the given date.
+    Used for Luck Pillar calculation in BaZi.
+    """
+    year = input_date.year
+    target_jd = _jd(input_date.year, input_date.month, input_date.day, 12.0)
+    
+    # Check solar terms in current year and previous year
+    max_diff = float('-inf')
+    result_date = None
+    
+    for y in (year, year - 1):
+        for term_idx in range(24):
+            term_jd = _get_solar_term_jd(y, term_idx)
+            diff = term_jd - target_jd
+            if diff < 0 and diff > max_diff:
+                max_diff = diff
+                # Convert JD to date
+                term_jd = term_jd + 0.5
+                z = int(term_jd)
+                a = z if z < 2299161 else z - int((z - 1867216.25) / 36524.25) + int(int((z - 1867216.25) / 36524.25) / 4) + 1
+                b = a + 1524
+                c = int((b - 122.1) / 365.25)
+                d = int(365.25 * c)
+                e = int((b - d) / 30.6001)
+                day_val   = b - d - int(30.6001 * e)
+                month_val = e - 1 if e < 14 else e - 13
+                year_val  = c - 4716 if month_val > 2 else c - 4715
+                result_date = date(year_val, month_val, day_val)
+    
+    if result_date is None:
+        # Fallback: 30 days earlier
+        return input_date - timedelta(days=30)
+    return result_date

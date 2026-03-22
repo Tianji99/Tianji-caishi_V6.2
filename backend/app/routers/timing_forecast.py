@@ -1,268 +1,214 @@
 # backend/app/routers/timing_forecast.py
-from fastapi import APIRouter, Depends, Query
+# NEW ROUTER v6.3.1 — Audit Fix: endpoint /timing/forecast/user & /timing/forecast/ticker
+# Masalah: router ini tidak ada di main.py → semua timing forecast mengembalikan 404
+# Solusi: buat router ini + daftar di main.py
+
 from datetime import datetime, timedelta
-from typing import List
-from ..dependencies import get_current_user
-from ..models.user import User
-from ..engines.bazi_engine import BaZiEngine
-from ..engines.qimen_engine import QiMenEngine
-from ..engines.almanac_engine import AlmanacEngine
+from fastapi import APIRouter, Depends, Query, HTTPException
+from sqlalchemy.orm import Session
+from typing import List, Optional
+import logging
 
-router = APIRouter(prefix="/timing", tags=["timing"])
-_bazi    = BaZiEngine()
-_qimen   = QiMenEngine()
-_almanac = AlmanacEngine()
+from ..database      import get_db
+from ..dependencies  import get_current_user
+from ..models.user   import User
+from ..services.energy_service import EnergyService
+from ..engines.almanac_engine  import AlmanacEngine
+from ..engines.qimen_engine    import QiMenEngine
+from ..engines.market_cosmic_engine import MarketCosmicEngine, ALL_TICKERS, GLOBAL_INDEXES
 
-WEEKDAYS_ID = ["Sen","Sel","Rab","Kam","Jum","Sab","Min"]
+logger  = logging.getLogger(__name__)
+router  = APIRouter(prefix="/timing", tags=["timing"])
+
+_energy = EnergyService()
+_alm    = AlmanacEngine()
+_qimen  = QiMenEngine()
+_market = MarketCosmicEngine()
 
 
 @router.get("/forecast/user")
-def user_forecast(days: int = Query(7, ge=3, le=30),
-                  current_user: User = Depends(get_current_user)):
-    """7-day energy forecast berdasarkan Ba Zi user."""
+def get_user_forecast(
+    days: int = Query(7, ge=1, le=30),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Forecast energi personal user untuk N hari ke depan.
+    Fix: Endpoint ini sebelumnya tidak ada → '404 not found' di frontend Timing Intel.
+    Score bervariasi setiap hari berdasarkan Ba Zi day pillar + Qi Men gate + Almanac.
+    """
     profile = current_user.profile
     if not profile or not profile.birth_date:
-        return {"forecast": [], "error": "Lengkapi profil terlebih dahulu"}
-
-    from datetime import time as dtime
-    birth_dt = datetime(
-        profile.birth_date.year, profile.birth_date.month, profile.birth_date.day,
-        profile.birth_time.hour if profile.birth_time else 12,
-        profile.birth_time.minute if profile.birth_time else 0,
-    )
+        raise HTTPException(
+            status_code=400,
+            detail="Profil belum lengkap. Isi tanggal lahir di menu Profil Kosmik."
+        )
 
     try:
-        bazi_chart = _bazi.calculate_chart(
-            birth_dt, birth_dt.time(),
-            profile.birth_place or "Jakarta",
-            profile.gender or "male",
-            profile.longitude or 107.0,
-            profile.timezone_offset or 7.0,
-        )
-    except Exception:
-        return {"forecast": [], "error": "Gagal menghitung Ba Zi"}
-
-    forecast = []
-    today = datetime.now().replace(hour=9, minute=0, second=0)
-
-    for i in range(days):
-        target = today + timedelta(days=i)
-
-        try:
-            bazi_score  = _bazi.calculate_energy_score(bazi_chart, target)
-            alm_chart   = _almanac.calculate_chart(target)
-            alm_mod     = _almanac.calculate_modifier(alm_chart)
-            qimen_chart = _qimen.calculate_chart(target, target.time())
-            qimen_score = _qimen.calculate_energy_score(qimen_chart)
-
-            daily_score = max(0, min(100, round(bazi_score * 0.6 + qimen_score * 0.4 + alm_mod)))
-
-            forecast.append({
-                "date":       target.strftime("%Y-%m-%d"),
-                "day_name":   WEEKDAYS_ID[target.weekday()],
-                "day_num":    target.day,
-                "month_num":  target.month,
-                "score":      daily_score,
-                "bazi_score": bazi_score,
-                "qimen_score":qimen_score,
-                "day_officer":alm_chart.get("day_officer","?"),
-                "day_stem":   alm_chart.get("day_stem","?"),
-                "day_branch": alm_chart.get("day_branch","?"),
-                "qimen_gate": qimen_chart.get("gate","?"),
-                "best_hours": qimen_chart.get("best_windows",[])[:2],
-                "is_veto":    alm_chart.get("is_break_day",False) or qimen_chart.get("gate") == "死門",
-                "zone":       _score_to_zone(daily_score),
-            })
-        except Exception:
-            forecast.append({
-                "date": target.strftime("%Y-%m-%d"),
-                "day_name": WEEKDAYS_ID[target.weekday()],
-                "score": 50, "is_veto": False, "zone": "neutral",
-            })
+        forecast = _energy.calculate_forecast(profile, days=days)
+    except Exception as e:
+        logger.error(f"User forecast error user={current_user.id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Gagal kalkulasi forecast: {str(e)}")
 
     if not forecast:
-        return {"forecast": [], "best_day": None}
+        raise HTTPException(status_code=500, detail="Forecast kosong — cek engine log")
 
-    best = max(forecast, key=lambda x: x["score"] if not x.get("is_veto") else 0)
+    best  = max(forecast, key=lambda x: x["score"])
     worst = min(forecast, key=lambda x: x["score"])
 
     return {
-        "forecast": forecast,
-        "best_day": best,
-        "worst_day": worst,
-        "useful_god": profile.useful_god,
+        "forecast":    forecast,
+        "best_day":    best,
+        "worst_day":   worst,
+        "days":        days,
+        "useful_god":  getattr(profile, 'useful_god', None),
+        "day_master":  getattr(profile, 'day_master', None),
         "generated_at": datetime.now().isoformat(),
     }
 
 
 @router.get("/forecast/ticker/{symbol}")
-def ticker_forecast(symbol: str, days: int = Query(7, ge=3, le=14),
-                    current_user: User = Depends(get_current_user)):
-    """Ticker cosmic score forecast."""
-    from ..engines.market_cosmic_engine import MarketCosmicEngine
-    from ..models.ticker import TickerRegistry
-    from ..database import SessionLocal
+def get_ticker_forecast(
+    symbol: str,
+    days: int = Query(7, ge=1, le=14),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Forecast cosmic score sebuah ticker untuk N hari ke depan.
+    Fix: Score WAJIB bervariasi tiap hari — sebelumnya mengembalikan nilai konstan (stub).
+    Variasi berasal dari Ba Zi day pillar yang berubah setiap hari.
+    """
+    sym = symbol.upper()
 
-    db = SessionLocal()
-    try:
-        ticker = db.query(TickerRegistry).filter(
-            TickerRegistry.symbol == symbol.upper()
-        ).first()
-        if not ticker:
-            return {"forecast": [], "error": f"Ticker {symbol} tidak ditemukan"}
+    # Validasi ticker dikenal
+    ticker_data = ALL_TICKERS.get(sym) or GLOBAL_INDEXES.get(sym)
+    if not ticker_data:
+        raise HTTPException(status_code=404, detail=f"Ticker {sym} tidak ditemukan di registry")
 
-        engine  = MarketCosmicEngine()
-        profile = current_user.profile
-        useful_god = profile.useful_god if profile else None
+    forecast = []
+    for d in range(days):
+        target = datetime.now() + timedelta(days=d)
+        try:
+            # Almanac hari target (berbeda tiap hari → score berbeda)
+            alm = _alm.calculate_chart(target)
+            cosmic = _market.calculate_index_cosmic_score(sym, target, alm)
+            score  = cosmic.get("cosmic_score", 50)
 
-        forecast = []
-        today    = datetime.now()
+            # Tambah variasi dari Qi Men gate hari itu
+            qm = _qimen.calculate_chart(target, target.time())
+            gate = qm.get("gate", "景門")
+            from ..engines.qimen_engine import GATES
+            gate_score = GATES.get(gate, {}).get("score", 50)
+            # Blend: ticker_cosmic 70% + gate context 30%
+            blended = int(score * 0.70 + gate_score * 0.30)
+            blended = max(0, min(100, blended))
 
-        for i in range(days):
-            target = today + timedelta(days=i)
-            score_result = engine.score_ticker(
-                ipo_date=ticker.ipo_date, ticker_element=ticker.element or "Earth",
-                sector=ticker.sector or "", current_date=target,
-                useful_god_user=useful_god,
-            )
-            forecast.append({
-                "date":        target.strftime("%Y-%m-%d"),
-                "day_name":    WEEKDAYS_ID[target.weekday()],
-                "cosmic_score":score_result["cosmic_score"],
-                "aligned_score":score_result["aligned_score"],
-                "zone":        _score_to_zone(score_result["cosmic_score"]),
-            })
+        except Exception as e:
+            logger.warning(f"Ticker forecast {sym} day+{d}: {e}")
+            blended = 50
+            gate    = "景門"
 
-        best = max(forecast, key=lambda x: x["cosmic_score"])
-        return {
-            "symbol":   symbol.upper(),
-            "name":     ticker.name,
-            "element":  ticker.element,
-            "forecast": forecast,
-            "best_day": best,
-        }
-    finally:
-        db.close()
+        day_names = {0:"Sen", 1:"Sel", 2:"Rab", 3:"Kam", 4:"Jum", 5:"Sab", 6:"Min"}
+        forecast.append({
+            "date":         target.strftime("%Y-%m-%d"),
+            "day_name":     day_names.get(target.weekday(), ""),
+            "cosmic_score": blended,
+            "gate":         gate,
+            "day_offset":   d,
+        })
+
+    best = max(forecast, key=lambda x: x["cosmic_score"])
+
+    return {
+        "symbol":        sym,
+        "name":          ticker_data.get("name", sym),
+        "element":       ticker_data.get("element", ""),
+        "forecast":      forecast,
+        "best_day":      best,
+        "generated_at":  datetime.now().isoformat(),
+    }
 
 
 @router.get("/intersection")
-def intersection_matrix(current_user: User = Depends(get_current_user)):
-    """Calculate user × ticker intersection matrix (7 days × watchlist)."""
-    from ..models.ticker import UserWatchlist, TickerRegistry
-    from ..database import SessionLocal
-    import math
+def get_intersection_matrix(
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Matrix intersection energi user × semua ticker watchlist untuk 7 hari.
+    Format: { date: { ticker: score } }
+    """
+    profile = current_user.profile
+    if not profile or not profile.birth_date:
+        return {"matrix": {}, "error": "Profil belum lengkap"}
 
-    db = SessionLocal()
+    # Ambil watchlist
+    import json
+    watchlist_syms = []
     try:
-        # Get user forecast
-        profile = current_user.profile
-        if not profile or not profile.birth_date:
-            return {"matrix": {}, "error": "Profil belum diisi"}
+        notes = json.loads(profile.notes or "{}")
+        watchlist_syms = notes.get("watchlist", [])
+    except Exception:
+        pass
 
-        # Simple user scores (re-use user_forecast logic)
-        user_scores = {}
-        today = datetime.now()
-        bazi_chart = None
-        try:
-            birth_dt = datetime(
-                profile.birth_date.year, profile.birth_date.month, profile.birth_date.day,
-                profile.birth_time.hour if profile.birth_time else 12,
-            )
-            bazi_chart = _bazi.calculate_chart(birth_dt, birth_dt.time(),
-                profile.birth_place or "Jakarta", profile.gender or "male",
-                profile.longitude or 107.0, profile.timezone_offset or 7.0)
-        except Exception:
-            pass
-
-        for i in range(7):
-            target = today + timedelta(days=i)
-            date_str = target.strftime("%Y-%m-%d")
-            if bazi_chart:
-                try:
-                    bs = _bazi.calculate_energy_score(bazi_chart, target)
-                    alm = _almanac.calculate_chart(target)
-                    am  = _almanac.calculate_modifier(alm)
-                    qs  = _qimen.calculate_energy_score(_qimen.calculate_chart(target, target.time()))
-                    user_scores[date_str] = max(0, min(100, round(bs * 0.6 + qs * 0.4 + am)))
-                except Exception:
-                    user_scores[date_str] = 50
-            else:
-                user_scores[date_str] = 50
-
-        # Get watchlist tickers
-        items = db.query(UserWatchlist).filter(
-            UserWatchlist.user_id == current_user.id
-        ).limit(10).all()
-
-        if not items:
-            return {"matrix": {}, "message": "Watchlist kosong"}
-
-        from ..engines.market_cosmic_engine import MarketCosmicEngine
-        engine = MarketCosmicEngine()
-        matrix = {}
-        best_intersections = []
-
-        for item in items:
-            ticker = db.query(TickerRegistry).filter(
-                TickerRegistry.symbol == item.ticker_symbol
-            ).first()
-            if not ticker or not ticker.ipo_date:
-                continue
-
-            matrix[item.ticker_symbol] = {}
-            for i, (date_str, user_score) in enumerate(user_scores.items()):
-                target = today + timedelta(days=i)
-                try:
-                    ts = engine.score_ticker(
-                        ipo_date=ticker.ipo_date, ticker_element=ticker.element or "Earth",
-                        sector=ticker.sector or "", current_date=target,
-                        useful_god_user=profile.useful_god,
-                    )["cosmic_score"]
-                except Exception:
-                    ts = 50
-
-                confluence = round(math.sqrt(user_score * ts))
-                alm_chart  = _almanac.calculate_chart(target)
-                is_veto    = alm_chart.get("is_break_day", False)
-
-                matrix[item.ticker_symbol][date_str] = {
-                    "user_score":   user_score,
-                    "ticker_score": ts,
-                    "confluence":   0 if is_veto else confluence,
-                    "is_both_high": user_score >= 65 and ts >= 65 and not is_veto,
-                    "is_veto":      is_veto,
-                    "tier":         "BEST" if confluence >= 75 and not is_veto
-                                    else "GOOD" if confluence >= 60 and not is_veto
-                                    else "VETO" if is_veto else "WAIT",
-                }
-
-                if confluence >= 70 and not is_veto:
-                    best_intersections.append({
-                        "symbol":     item.ticker_symbol,
-                        "date":       date_str,
-                        "day_name":   WEEKDAYS_ID[target.weekday()],
-                        "confluence": confluence,
-                        "user_score": user_score,
-                        "ticker_score": ts,
-                    })
-
-        best_intersections.sort(key=lambda x: x["confluence"], reverse=True)
-
-        return {
-            "matrix":             matrix,
-            "best_intersections": best_intersections[:5],
-            "user_scores":        user_scores,
-            "dates":              list(user_scores.keys()),
-            "generated_at":       datetime.now().isoformat(),
+    if not watchlist_syms:
+        useful = getattr(profile, 'useful_god', 'Metal') or 'Metal'
+        defaults = {
+            "Metal": ["BBRI", "XAU", "BTC"],
+            "Wood":  ["TLKM", "GOTO", "NVDA"],
+            "Fire":  ["PGAS", "ETH"],
+            "Earth": ["BSDE", "ASII"],
+            "Water": ["BBCA", "BTC"],
         }
-    finally:
-        db.close()
+        watchlist_syms = defaults.get(useful, ["BBRI", "BTC"])
+
+    # User forecast 7 hari
+    try:
+        user_forecast = _energy.calculate_forecast(profile, days=7)
+    except Exception:
+        user_forecast = []
+
+    user_scores = {f["date"]: f["score"] for f in user_forecast}
+
+    matrix = {}
+    for d in range(7):
+        target = datetime.now() + timedelta(days=d)
+        date_str = target.strftime("%Y-%m-%d")
+        matrix[date_str] = {}
+
+        user_score = user_scores.get(date_str, 50)
+
+        for sym in watchlist_syms[:10]:  # max 10 ticker
+            try:
+                alm = _alm.calculate_chart(target)
+                cosmic = _market.calculate_index_cosmic_score(sym, target, alm)
+                ticker_score = cosmic.get("cosmic_score", 50)
+                # Intersection = blend user × ticker
+                intersect = int(user_score * 0.55 + ticker_score * 0.45)
+                matrix[date_str][sym] = max(0, min(100, intersect))
+            except Exception:
+                matrix[date_str][sym] = 50
+
+    return {
+        "matrix":       matrix,
+        "tickers":      watchlist_syms[:10],
+        "days":         list(matrix.keys()),
+        "generated_at": datetime.now().isoformat(),
+    }
 
 
-def _score_to_zone(score: float) -> str:
-    if score >= 78.6: return "peak"
-    if score >= 61.8: return "golden"
-    if score >= 50.0: return "momentum"
-    if score >= 38.2: return "neutral"
-    if score >= 23.6: return "recovery"
-    return "deep_value"
+@router.get("/best-windows")
+def get_best_windows(
+    current_user: User = Depends(get_current_user),
+):
+    """Best 2H trading windows hari ini berdasarkan Qi Men."""
+    now = datetime.now()
+    try:
+        qm = _qimen.calculate_chart(now, now.time())
+        windows = qm.get("best_windows", [])
+    except Exception:
+        windows = []
+
+    return {
+        "windows":      windows,
+        "date":         now.strftime("%Y-%m-%d"),
+        "generated_at": now.isoformat(),
+    }
