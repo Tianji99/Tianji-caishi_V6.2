@@ -19,7 +19,7 @@ from ..models.user  import User, Profile
 from ..engines.market_cosmic_engine import MarketCosmicEngine, ALL_TICKERS, GLOBAL_INDEXES
 from ..engines.almanac_engine       import AlmanacEngine
 from ..engines.bazi_engine_v2       import BaZiEngineV2
-# from ..services.dual_energy_service import DualEnergyService  # FIX: temporary comment, service not available
+from ..services.dual_fusion_service import DualFusionService
 from ..services.energy_service      import EnergyService
 from ..services.market_data_service import get_market_data_service
 
@@ -29,7 +29,7 @@ router = APIRouter(prefix="/market", tags=["market"])
 _market = MarketCosmicEngine()
 _alm    = AlmanacEngine()
 _bazi_v2= BaZiEngineV2()
-# _dual   = DualEnergyService()  # FIX: temporary comment, service not available
+_dual   = DualFusionService()
 _energy = EnergyService()
 
 
@@ -202,10 +202,16 @@ def get_watchlist(
     prices = svc.get_multiple_prices(syms)
 
     # Bazi user
-    bazi_chart = _get_user_bazi(current_user.profile) if current_user.profile else None
-    useful = bazi_chart.get("useful_god") if bazi_chart else (
-        getattr(current_user.profile, 'useful_god', 'Metal') if current_user.profile else 'Metal'
-    )
+    useful = "Metal"  # default
+    if current_user.profile:
+        try:
+            bazi_chart = _get_user_bazi(current_user.profile)
+            if bazi_chart:
+                useful = bazi_chart.get("useful_god", "Metal")
+            else:
+                useful = getattr(current_user.profile, 'useful_god', 'Metal') or "Metal"
+        except Exception:
+            useful = getattr(current_user.profile, 'useful_god', 'Metal') or "Metal"
 
     # Personal energy score (untuk rank formula)
     personal_score = 50

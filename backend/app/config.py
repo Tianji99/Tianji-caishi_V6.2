@@ -1,3 +1,10 @@
+# backend/app/config.py
+# FIX v6.3.x:
+# 1. Hapus semua hardcoded default credentials (password, secret key)
+# 2. Update APP_VERSION ke 6.3.1
+# 3. Tambah validasi wajib saat startup
+# 4. Tambah REDIS_URL untuk masa depan
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import List
 import os
@@ -11,41 +18,65 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # Database
-    DATABASE_URL: str = "postgresql://tianji_user:password@localhost:5432/tianji_caishi"
-    DB_PASSWORD: str = "password"
+    # ── Database ──────────────────────────────────────────
+    # WAJIB diisi di .env — tidak ada default
+    DATABASE_URL: str
+    DB_PASSWORD: str
 
-    # Security
-    SECRET_KEY: str = "change-this-secret-key-in-production-minimum-32-chars"
+    # ── Security ──────────────────────────────────────────
+    # WAJIB diisi di .env — tidak ada default
+    SECRET_KEY: str
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 jam
 
-    # CORS
-    ALLOWED_ORIGINS: str = "http://localhost:5173,http://localhost:80,http://localhost"
-
-    # App
-    APP_NAME: str = "TianJi CaiShi"
-    APP_VERSION: str = "6.1.0"
+    # ── API ───────────────────────────────────────────────
+    ALLOWED_ORIGINS: str = "http://localhost:5173,http://localhost:80"
     API_PREFIX: str = "/api/v1"
+
+    # ── App ───────────────────────────────────────────────
+    APP_NAME: str = "TianJi CaiShi"
+    APP_VERSION: str = "6.3.1"  # FIX: update dari 6.1.0
     DEBUG: bool = False
 
-    # Email (opsional)
+    # ── Email (opsional) ──────────────────────────────────
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
 
-    # Payment (opsional)
-    PAYMENT_API_KEY: str = ""
-    PAYMENT_WEBHOOK_SECRET: str = ""
+    # ── Redis (untuk masa depan) ──────────────────────────
+    REDIS_URL: str = "redis://redis:6379"
 
-    # Monitoring (opsional)
+    # ── Monitoring (opsional) ─────────────────────────────
     SENTRY_DSN: str = ""
     GOOGLE_ANALYTICS_ID: str = ""
 
     @property
     def allowed_origins_list(self) -> List[str]:
         return [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
+
+    def validate_required(self) -> None:
+        """Validasi field wajib — dipanggil saat startup."""
+        errors = []
+        if not self.SECRET_KEY:
+            errors.append("SECRET_KEY wajib diisi di .env")
+        if len(self.SECRET_KEY) < 32:
+            errors.append(f"SECRET_KEY terlalu pendek ({len(self.SECRET_KEY)} char), minimum 32 karakter")
+        if "change-this" in self.SECRET_KEY.lower():
+            errors.append("SECRET_KEY masih menggunakan nilai default — ganti dengan key acak yang kuat")
+        if not self.DATABASE_URL:
+            errors.append("DATABASE_URL wajib diisi di .env")
+        if "localhost" in self.ALLOWED_ORIGINS and not self.DEBUG:
+            # Hanya warning, bukan error
+            import logging
+            logging.getLogger(__name__).warning(
+                "⚠️  ALLOWED_ORIGINS mengandung localhost tapi DEBUG=False — "
+                "pastikan ini intentional untuk production"
+            )
+        if errors:
+            raise ValueError(
+                "Konfigurasi tidak valid:\n" + "\n".join(f"  - {e}" for e in errors)
+            )
 
 
 settings = Settings()

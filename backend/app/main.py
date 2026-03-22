@@ -16,7 +16,7 @@ from .database import init_db
 from .routers  import auth, energy, profile, user, analytics, risk, report, almanac
 from .routers  import market_v2
 from .routers  import market_data
-from .routers  import timing_forecast   # FIX: tambahkan import ini
+from .routers  import timing_forecast, ai_analyst   # FIX: tambahkan import ini
 
 # ── Logging ──────────────────────────────────────────────────────
 logging.basicConfig(
@@ -107,6 +107,7 @@ app.include_router(risk.router,             prefix=PREFIX)
 app.include_router(report.router,           prefix=PREFIX)
 app.include_router(almanac.router,          prefix=PREFIX)
 app.include_router(timing_forecast.router,  prefix=PREFIX)   # FIX: router baru
+app.include_router(ai_analyst.router,       prefix=PREFIX)   # NEW: AI analyst router
 
 logger.info(f"All routers registered under {PREFIX}")
 logger.info("v6.3.1 — timing_forecast router ACTIVE")

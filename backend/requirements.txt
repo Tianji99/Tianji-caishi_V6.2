@@ -1,3 +1,7 @@
+# TianJi CaiShi v6.3.x — Backend Dependencies
+# Last updated: 2026-03-22
+
+# ── Core Framework ────────────────────────────────────────
 fastapi==0.109.2
 uvicorn[standard]==0.27.1
 sqlalchemy==2.0.28
@@ -6,15 +10,37 @@ psycopg2-binary==2.9.9
 pydantic==2.6.3
 pydantic-settings==2.2.1
 python-dotenv==1.0.1
+python-multipart==0.0.9
+httpx==0.27.0
+
+# ── Auth & Security ───────────────────────────────────────
 PyJWT==2.8.0
 bcrypt==4.1.2
 passlib[bcrypt]==1.7.4
-python-multipart==0.0.9
-httpx==0.27.0
+
+# ── Market Data (WAJIB ADA — sebelumnya HILANG) ───────────
+yfinance==0.2.54
+requests==2.31.0
+pandas==2.1.4
+numpy==1.26.4
+
+# ── Date & Time ───────────────────────────────────────────
 python-dateutil==2.9.0
 pytz==2024.1
+
+# ── Astronomy & Metaphysics ───────────────────────────────
 ephem==4.1.5
 lunarcalendar==0.0.9
-redis==5.0.3
-celery==5.3.6
+
+# ── Async & Files ─────────────────────────────────────────
 aiofiles==23.2.1
+
+# ── Rate Limiting (BARU v6.3.x) ──────────────────────────
+slowapi==0.1.9
+
+# ── ML Backtest (opsional, install jika backtest aktif) ───
+# scikit-learn==1.4.0   # uncomment jika ml_backtest_engine digunakan
+
+# ── DIHAPUS dari versi ini (belum diimplementasikan): ─────
+# redis==5.0.3     — hapus sampai Redis service dikonfigurasi
+# celery==5.3.6    — hapus sampai Celery worker dibuat
