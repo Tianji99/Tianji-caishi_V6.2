@@ -20,7 +20,7 @@ import { useAiAnalystStore } from '@/stores/aiAnalystStore.js'
 
 const props = defineProps({
   context: { type: String, required: true },
-  label:   { type: String, default: 'Insight Pak Tian' },
+  label:   { type: String, default: 'Insight Suhu Tian' },
   variant: { type: String, default: 'default' }, // default | compact | inline
   data:    { type: Object, default: () => ({}) },
 })

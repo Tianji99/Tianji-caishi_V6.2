@@ -1,13 +1,7 @@
 <template>
-  <div
-    class="app-layout"
-    :class="{ 'sidebar-collapsed': sidebarCollapsed }"
-  >
-    <Sidebar
-      :collapsed="sidebarCollapsed"
-      @toggle="sidebarCollapsed = !sidebarCollapsed"
-    />
-    <div class="main-area">
+  <div class="app">
+    <Sidebar />
+    <div class="main">
       <TopBar
         :is-analyzing="energyStore.isAnalyzing"
         :consensus-score="energyStore.consensusScore"
@@ -15,7 +9,7 @@
         :score-tier="scoreTier"
         :user-name="authStore.userName"
         :user-tier="authStore.userRole"
-        @toggle-sidebar="sidebarCollapsed = !sidebarCollapsed"
+
         @refresh="energyStore.refreshEnergy()"
         @logout="authStore.logout()"
       />
@@ -27,59 +21,71 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import Sidebar from './Sidebar.vue'
 import TopBar from './TopBar.vue'
 import ContentScroll from './ContentScroll.vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { useEnergyStore } from '@/stores/energy.js'
 import { useDnaStore } from '@/stores/dna.js'
+import { useSidebarSimple } from "@/composables/useSidebarSimple.js"
 
-const authStore   = useAuthStore()
-const energyStore = useEnergyStore()
-const dnaStore    = useDnaStore()
+// ✅ SAFE: Stores dengan optional chaining fallback
+const authStore   = useAuthStore?.() ?? {}
+const energyStore = useEnergyStore?.() ?? {}
+const dnaStore    = useDnaStore?.() ?? {}
+const sidebar     = useSidebarSimple?.() ?? {}
 
-const sidebarCollapsed = ref(true)
+// ✅ Handler untuk responsive sidebar dengan null safety
+const handleResizeSidebar = () => {
+  if (!sidebar?.open?.value) return
+  
+  const isDesktop = window.innerWidth > 768
+  const isOpen = sidebar.open.value
+  
+  if (isDesktop && !isOpen) {
+    // Desktop: auto-expand sidebar
+    console.log('AppLayout: Auto-expanding sidebar for desktop')
+    sidebar.openSidebar?.()
+  } else if (!isDesktop && isOpen) {
+    // Mobile: auto-collapse sidebar
+    console.log('AppLayout: Auto-collapsing sidebar for mobile')
+    sidebar.closeSidebar?.()
+  }
+}
 
+// ✅ Single onMounted dengan error handling
 onMounted(async () => {
-  await dnaStore.fetchProfile()
-  if (dnaStore.hasProfile) {
-    energyStore.fetchEnergy()
+  try {
+    // Initialize data dengan null safety
+    await dnaStore?.fetchProfile?.()
+    if (dnaStore?.hasProfile) {
+      energyStore?.fetchEnergy?.()
+    }
+  } catch (error) {
+    console.warn('AppLayout: Failed to fetch initial data:', error)
   }
   
-  // Auto-expand sidebar on desktop (screen width > 768px)
-  if (window.innerWidth > 768) {
-    sidebarCollapsed.value = false
-  }
+  // Set initial responsive state
+  handleResizeSidebar()
+  
+  // Listen to window resize dengan passive listener
+  window.addEventListener('resize', handleResizeSidebar, { passive: true })
 })
 
+// ✅ Cleanup event listener
+onUnmounted(() => {
+  window.removeEventListener('resize', handleResizeSidebar)
+})
+
+// ✅ Safe computed dengan fallback
 const scoreTier = computed(() => {
-  const s = energyStore.signal?.signal
+  const s = energyStore?.signal?.signal
   if (!s) return 'neutral'
   if (s === 'STRONG_BUY' || s === 'BUY') return 'bullish'
   if (s === 'STRONG_SELL' || s === 'SELL') return 'bearish'
   return 'neutral'
 })
-
-onMounted(async () => {
-  await dnaStore.fetchProfile()
-  if (dnaStore.hasProfile) {
-    energyStore.fetchEnergy()
-  }
-})
 </script>
 
-<style scoped>
-.app-layout {
-  display: flex;
-  height: 100vh;
-  overflow: hidden;
-}
-.main-area {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  min-width: 0;
-}
-</style>
+<!-- Layout styling provided by global design system -->

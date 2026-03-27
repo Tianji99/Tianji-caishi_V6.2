@@ -22,6 +22,7 @@ from ..engines.bazi_engine_v2       import BaZiEngineV2
 from ..services.dual_fusion_service import DualFusionService
 from ..services.energy_service      import EnergyService
 from ..services.market_data_service import get_market_data_service
+from ..services.market_data_service_v2 import get_price, get_prices_batch
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/market", tags=["market"])
@@ -102,12 +103,12 @@ def _get_watchlist_symbols(user: User) -> List[str]:
     return defaults.get(useful or 'Metal', ["BBRI", "TLKM", "BTC", "XAU"])
 
 
-def _enrich_with_price(item: dict) -> dict:
-    """Enrich item dict dengan harga live dari MarketDataService."""
+async def _enrich_with_price(item: dict) -> dict:
+    """Enrich item dict dengan harga live dari MarketDataService V2."""
+    import asyncio
     sym = item.get("symbol", "")
     try:
-        svc = get_market_data_service()
-        pdata = svc.get_live_price(sym)
+        pdata = await get_price(sym)
         item["price"]      = pdata.get("price")
         item["change_pct"] = pdata.get("change_pct", 0.0)
         item["price_source"] = pdata.get("source", "unknown")
@@ -122,7 +123,7 @@ def _enrich_with_price(item: dict) -> dict:
 # ── Routes ────────────────────────────────────────────────────────
 
 @router.get("/global-dashboard")
-def get_global_dashboard(
+async def get_global_dashboard(
     current_user: User = Depends(get_current_user),
 ):
     """Global Market Cosmic Dashboard — cosmic score semua index utama dengan harga live."""
@@ -130,17 +131,34 @@ def get_global_dashboard(
     alm = _get_almanac()
     market_data = _market.get_market_sentiment(now, alm)
 
-    # Enrich dengan harga REAL dari MarketDataService
-    svc = get_market_data_service()
-    symbols = [idx["symbol"] for idx in market_data.get("indexes", [])]
-    prices = svc.get_multiple_prices(symbols)
+    # Enrich dengan harga REAL dari MarketDataService V2
+    indexes = market_data.get("indexes", {})
+    
+    # Support both dict and list formats
+    items = []
+    if isinstance(indexes, dict):
+        items = list(indexes.values())
+    elif isinstance(indexes, list):
+        items = indexes
+    else:
+        logger.error(f"Invalid indexes type: {type(indexes)}")
+        items = []
+    
+    symbols = [item["symbol"] for item in items if isinstance(item, dict) and "symbol" in item]
+    prices = await get_prices_batch(symbols)
 
-    for idx in market_data.get("indexes", []):
-        sym = idx["symbol"]
-        pdata = prices.get(sym, {})
-        idx["price"]        = pdata.get("price")
-        idx["change_pct"]   = pdata.get("change_pct", 0.0)
-        idx["price_source"] = pdata.get("source", "static")
+    for item in items:
+        if isinstance(item, dict) and "symbol" in item:
+            sym = item["symbol"]
+            pdata = prices.get(sym, {})
+            item["price"]        = pdata.get("price")
+            item["change_pct"]   = pdata.get("change_pct", 0.0)
+            item["price_source"] = pdata.get("source", "static")
+    
+    # Keep original structure (dict) if it was dict
+    if isinstance(indexes, dict):
+        # items already updated (same reference)
+        pass
 
     # User bazi untuk alignment
     bazi_chart = _get_user_bazi(current_user.profile) if current_user.profile else None
@@ -158,7 +176,7 @@ def get_global_dashboard(
 
 
 @router.get("/cosmic/{symbol}")
-def get_ticker_cosmic(
+async def get_ticker_cosmic(
     symbol: str,
     current_user: User = Depends(get_current_user),
 ):
@@ -171,8 +189,7 @@ def get_ticker_cosmic(
     cosmic = _market.score_ticker_symbol(sym, now, alm)
 
     # Enrich harga
-    svc = get_market_data_service()
-    pdata = svc.get_live_price(sym)
+    pdata = await get_price(sym)
     cosmic["price"]        = pdata.get("price")
     cosmic["change_pct"]   = pdata.get("change_pct", 0.0)
     cosmic["price_source"] = pdata.get("source", "static")
@@ -188,7 +205,7 @@ def get_ticker_cosmic(
 
 
 @router.get("/watchlist")
-def get_watchlist(
+async def get_watchlist(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -196,10 +213,9 @@ def get_watchlist(
     now    = datetime.now()
     alm    = _get_almanac()
     syms   = _get_watchlist_symbols(current_user)
-    svc    = get_market_data_service()
 
     # Batch fetch harga
-    prices = svc.get_multiple_prices(syms)
+    prices = await get_prices_batch(syms)
 
     # Bazi user
     useful = "Metal"  # default
@@ -430,3 +446,61 @@ def _calc_alignment(useful_god: str, ticker_element: str) -> dict:
     else:
         return {"type": "Neutral", "label": "Netral", "multiplier": 1.0,
                 "description": "Tidak ada hubungan elemental"}
+
+
+@router.get("/screener")
+async def market_screener(
+    min_score: int = 75,
+    element: str = "",
+    sector: str = "",
+    exchange: str = "",
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Multi‑Bagger Screener endpoint for frontend compatibility."""
+    # Call existing screener engine
+    from .screener import run_screener as screener_run
+    from fastapi import Query
+    
+    # Convert parameters to match screener endpoint
+    response = await screener_run(
+        min_score=min_score,
+        element=element,
+        sector=sector,
+        exchange=exchange,
+        db=db,
+        current_user=current_user
+    )
+    
+    # Transform to frontend format
+    tickers = response.get("tickers", [])
+    formatted_tickers = []
+    for t in tickers:
+        formatted_tickers.append({
+            "symbol": t.get("symbol", ""),
+            "name": t.get("name", ""),
+            "element": t.get("element", "").lower(),
+            "score": t.get("aligned_score", 0),
+            "dayun_score": t.get("cosmic_score", 0),
+            "sihua_score": 70,  # Placeholder
+            "user_match": int(t.get("alignment_multiplier", 1.0) * 100),
+            "star_score": 75,  # Placeholder
+            "star_pick": t.get("aligned_score", 0) >= 85
+        })
+    
+    return {
+        "filters": {
+            "minScore": min_score,
+            "element": element,
+            "sector": sector,
+            "exchange": exchange
+        },
+        "total": len(formatted_tickers),
+        "results": formatted_tickers,
+        "stats": {
+            "totalTickers": 50,
+            "candidates": len(formatted_tickers),
+            "starPicks": len([t for t in formatted_tickers if t["star_pick"]]),
+            "minScore": min_score
+        }
+    }

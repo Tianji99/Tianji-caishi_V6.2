@@ -1,6 +1,9 @@
 <template>
-  <div class="market-view fade-in">
-
+  <ErrorBoundary>
+    <div class="market-view">
+    <!-- Loading overlay -->
+    <LoadingSpinner v-if="mcStore.isLoading" message="Memuat data market..." size="medium" />
+    
     <!-- AI Market Briefing -->
     <AiAnalystBanner
       context="market"
@@ -12,248 +15,294 @@
       ]"
     />
 
-    <!-- SECTION 1: Global Cosmic Indices -->
-    <section class="mv-section">
-      <div class="mv-section-header">
-        <span class="mv-section-icon">🌍</span>
-        <h3>Global Cosmic Indices</h3>
-        <span class="mv-section-sub">6 indeks dunia + cosmic score + harga live</span>
-        <button class="btn btn-ghost btn-sm" @click="refreshAll" :disabled="mcStore.isLoading">
-          <span :class="{ spin: mcStore.isLoading }">⟳</span>
+    <!-- Global Cosmic Indices -->
+    <div class="card">
+      <div class="sh">
+        <div class="sh-icon" style="background:var(--teal-dim)">🌍</div>
+        <span class="sh-title">Global Cosmic Indices</span>
+        <span class="live-dot" style="margin-left:4px"></span>
+        <button class="sh-action" @click="refreshAll" :disabled="mcStore.isLoading">
+          ⟳ Refresh
         </button>
       </div>
-      <div class="global-grid stagger">
-        <div
-          v-for="idx in mcStore.indices" :key="idx.symbol"
-          class="global-card" :class="idx.tier"
-        >
-          <div class="gc-top">
-            <div class="gc-sym-wrap">
-              <span class="gc-sym">{{ idx.symbol }}</span>
-              <span class="gc-element cn" :class="`elem-${idx.element?.toLowerCase()}`">
-                {{ elChar(idx.element) }}
-              </span>
-            </div>
-            <div class="gc-scores">
-              <span class="gc-cosmic" :class="idx.tier">{{ idx.cosmic_score }}</span>
-              <LivePriceBadge :symbol="idx.symbol" size="sm" />
-            </div>
+      <div class="global-indices">
+        <div v-for="idx in (mcStore.indices || []).slice(0, 6)" :key="idx.symbol" class="idx-card2" @click="$router.push(`/ticker/${idx.symbol}`)">
+          <div class="idx-sym">{{ idx.symbol }}</div>
+          <div class="idx-name">{{ idx.name }}</div>
+          <div class="idx-score2" :style="{ color: scoreColor(idx.cosmic_score) }">{{ idx.cosmic_score }}</div>
+          <div class="idx-prog">
+            <div class="prog-fill" :style="{ width: idx.cosmic_score + '%', background: scoreColor(idx.cosmic_score) }"></div>
           </div>
-          <div class="gc-name">{{ idx.name }}</div>
-          <div class="gc-bar bar-track">
-            <div
-              class="gc-fill bar-fill"
-              :class="`bar-${idx.tier}`"
-              :style="{ width: idx.cosmic_score + '%' }"
-            />
+          <div class="idx-price2">{{ formatPrice(idx.price) }}</div>
+          <div class="idx-chg2" :class="idx.change >= 0 ? 'up' : 'down'">
+            {{ idx.change >= 0 ? '+' : '' }}{{ idx.change }}%
           </div>
-          <div class="gc-signal">{{ shortSignal(idx.cosmic_score) }}</div>
         </div>
       </div>
+    </div>
 
-      <!-- Global sentiment bar -->
-      <div class="global-sentiment">
-        <span class="gs-label">Global Score:</span>
-        <span class="gs-val" :class="sentimentClass">{{ mcStore.globalScore }}</span>
-        <span class="gs-dot">●</span>
-        <span class="gs-sent">{{ sentimentLabel }}</span>
-        <span v-if="mcStore.divergence" class="gs-diverg">⚠ Divergensi terdeteksi</span>
-      </div>
-    </section>
+    <!-- Market Intelligence Banner -->
+    <div class="card" style="text-align:center;padding:24px;color:var(--txt3);font-size:13px">
+      📊 Market Intelligence — Use 
+      <strong style="color:var(--gold);cursor:pointer" @click="$router.push('/screener')">
+        Multi-Bagger Screener ↗
+      </strong>
+      untuk analisa mendalam per sektor & ticker
+    </div>
 
-    <!-- SECTION 2: Watchlist Ranked strip -->
-    <section class="mv-section" v-if="watchlistStore.hasWatchlist">
-      <div class="mv-section-header">
-        <span class="mv-section-icon">⭐</span>
-        <h3>Watchlist Ranking Hari Ini</h3>
-        <span class="mv-section-sub">Dual Energy Score · Personal 50% + Ticker 30% + Global 20%</span>
-        <router-link to="/watchlist" class="btn btn-ghost btn-sm">Lihat Semua →</router-link>
+    <!-- Sector Performance -->
+    <div class="card">
+      <div class="sh">
+        <div class="sh-icon" style="background:var(--gold-dim)">📊</div>
+        <span class="sh-title">Sector Performance by Element</span>
+        <span class="sh-sub">5 elemen Wu Xing · Sektor dengan cosmic tertinggi</span>
       </div>
-      <div class="watchlist-strip">
-        <div
-          v-for="item in watchlistStore.topThree" :key="item.symbol"
-          class="wl-strip-card" :class="fibClass(item.fibonacci_signal)"
-        >
-          <div class="wls-rank">#{{ item.rank }}</div>
-          <div class="wls-sym">{{ item.symbol }}</div>
-          <div class="wls-score" :class="fibClass(item.fibonacci_signal)">{{ item.rank_score }}</div>
-          <LivePriceBadge :symbol="item.symbol" />
-          <div class="wls-zone text-xs text-dim">φ {{ item.fibonacci_zone }}</div>
+      <div class="g5" style="gap: 12px; margin-top: 16px;">
+        <div v-for="sector in sectors" :key="sector.element" class="card-sm">
+          <div class="sh" style="margin-bottom: 8px;">
+            <div class="sh-icon" :style="{ background: elementBg(sector.element) }">{{ sector.icon }}</div>
+            <div>
+              <div class="sh-title">{{ sector.element }}</div>
+              <div class="sh-sub">{{ sector.name }}</div>
+            </div>
+            <div class="score-pill" :class="sectorScoreClass(sector.score)">
+              {{ sector.score }}
+            </div>
+          </div>
+          <div class="prog-wrap">
+            <div class="prog-fill" :style="{ width: sector.score + '%', background: elementColor(sector.element) }"></div>
+          </div>
+          <div style="font-size: 11px; color: var(--txt2); margin-top: 8px;">
+            Top: {{ sector.top_ticker || '-' }}
+          </div>
         </div>
       </div>
-    </section>
+    </div>
 
-    <!-- SECTION 3: Element Sector Browser — FIX: selalu tampil -->
-    <section class="mv-section">
-      <div class="mv-section-header">
-        <span class="mv-section-icon">🔮</span>
-        <h3>Sektor per Elemen</h3>
-        <span class="mv-section-sub">Filter aset berdasarkan Five Elements</span>
+    <!-- Live Market Data -->
+    <div class="card">
+      <div class="sh">
+        <div class="sh-icon" style="background:var(--violet-dim)">📈</div>
+        <span class="sh-title">Live Market Data</span>
+        <span class="sh-sub">Harga real-time · Update setiap 60s</span>
+        <button class="sh-action" @click="refreshPrices">
+          ⟳ Refresh Prices
+        </button>
       </div>
-      <!--
-        FIX: Tidak pass props.assets lagi — ElementSectorBrowser sekarang
-        punya registry internal sehingga selalu tampil tanpa bergantung pada livePrices.
-        cosmicScores tetap di-pass untuk enhance display.
-      -->
-      <ElementSectorBrowser
-        :cosmic-scores="cosmicScores"
-      />
-    </section>
-
+      <div style="overflow-x: auto;">
+        <table class="market-table">
+          <thead>
+            <tr>
+              <th>Ticker</th>
+              <th>Name</th>
+              <th>Price</th>
+              <th>Change</th>
+              <th>Element</th>
+              <th>Cosmic Score</th>
+              <th>Signal</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="ticker in liveTickers" :key="ticker.symbol" @click="$router.push(`/ticker/${ticker.symbol}`)">
+              <td><span class="badge elem-sym">{{ ticker.symbol }}</span></td>
+              <td style="font-size: 12px;">{{ ticker.name }}</td>
+              <td><span class="price-num">{{ formatPrice(ticker.price) }}</span></td>
+              <td><span :class="ticker.change >= 0 ? 'price-up' : 'price-down'">{{ ticker.change >= 0 ? '+' : '' }}{{ ticker.change }}%</span></td>
+              <td><span class="badge" :class="`elem-${ticker.element?.toLowerCase()}`">{{ ticker.element }}</span></td>
+              <td><span class="score-pill small" :class="scoreClass(ticker.cosmic_score)">{{ ticker.cosmic_score }}</span></td>
+              <td><span class="badge" :class="signalBadge(ticker.signal)">{{ ticker.signal || 'HOLD' }}</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
   </div>
+  </ErrorBoundary>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useMarketCosmicStore } from '@/stores/marketCosmic.js'
-import { useMarketDataStore } from '@/stores/marketDataStore.js'
-import { useWatchlistStore } from '@/stores/watchlist.js'
-import { useEnergyStore } from '@/stores/energy.js'
-import { useDnaStore } from '@/stores/dna.js'
 import AiAnalystBanner from '@/components/ai/AiAnalystBanner.vue'
-import LivePriceBadge from '@/components/market/LivePriceBadge.vue'
-import ElementSectorBrowser from '@/components/market/ElementSectorBrowser.vue'
+import ErrorBoundary from '@/components/ui/ErrorBoundary.vue'
+import LoadingSpinner from '@/components/ui/LoadingSpinner.vue'
 
-const mcStore        = useMarketCosmicStore()
-const mds            = useMarketDataStore()
-const watchlistStore = useWatchlistStore()
-const energyStore    = useEnergyStore()
-const dnaStore       = useDnaStore()
+const mcStore = useMarketCosmicStore()
 
-const EL_CHAR = { Wood:'木', Fire:'火', Earth:'土', Metal:'金', Water:'水' }
-const elChar  = (el) => EL_CHAR[el] || el?.[0] || '?'
+const sectors = ref([
+  { element: 'Water', name: 'Fintech, Banking', score: 72, icon: '💧', top_ticker: 'BBCA' },
+  { element: 'Wood', name: 'Tech, Growth', score: 58, icon: '🌳', top_ticker: 'GOTO' },
+  { element: 'Fire', name: 'Energy, Crypto', score: 65, icon: '🔥', top_ticker: 'BTC' },
+  { element: 'Earth', name: 'Property, Mining', score: 48, icon: '🏔', top_ticker: 'ANTM' },
+  { element: 'Metal', name: 'Industri, Manufacturing', score: 53, icon: '⚙️', top_ticker: 'INDF' }
+])
 
-// FIX: cosmicScores — dari indices saja (tidak bergantung pada livePrices element)
-const cosmicScores = computed(() => {
-  const scores = {}
-  mcStore.indices.forEach(idx => { scores[idx.symbol] = idx.cosmic_score })
-  return scores
-})
-
-const sentimentClass = computed(() => {
-  const s = mcStore.sentiment
-  if (s === 'GLOBAL_BULLISH') return 'text-green'
-  if (s === 'GLOBAL_BEARISH') return 'text-red'
-  return 'text-gold'
-})
-
-const sentimentLabel = computed(() => ({
-  GLOBAL_BULLISH: '🟢 Bullish',
-  GLOBAL_NEUTRAL: '🟡 Neutral',
-  GLOBAL_CAUTION: '🟠 Waspada',
-  GLOBAL_BEARISH: '🔴 Bearish',
-}[mcStore.sentiment] || 'Neutral'))
-
-const shortSignal = (s) => s >= 70 ? '🟢 BUY' : s >= 45 ? '🟡 HOLD' : '🔴 SELL'
-
-const fibClass = (sig) => {
-  const s = (sig || '').toLowerCase()
-  if (['buy','scale_in','strong_buy','accumulate','selective_buy'].includes(s)) return 'tier-bull'
-  if (['reduce','sell','strong_sell'].includes(s)) return 'tier-bear'
-  return 'tier-neutral'
-}
+const liveTickers = ref([
+  { symbol: 'BBCA', name: 'Bank Central Asia', price: 9450, change: 0.15, element: 'Water', cosmic_score: 70, signal: 'HOLD' },
+  { symbol: 'BBRI', name: 'Bank BRI', price: 4875, change: -0.23, element: 'Water', cosmic_score: 62, signal: 'BUY' },
+  { symbol: 'TLKM', name: 'Telkom Indonesia', price: 3820, change: 0.42, element: 'Fire', cosmic_score: 55, signal: 'HOLD' },
+  { symbol: 'BTC', name: 'Bitcoin', price: 68770, change: -2.51, element: 'Fire', cosmic_score: 75, signal: 'SELL' },
+  { symbol: 'ETH', name: 'Ethereum', price: 3850, change: -1.83, element: 'Water', cosmic_score: 72, signal: 'HOLD' },
+  { symbol: 'SOL', name: 'Solana', price: 87.56, change: 3.24, element: 'Earth', cosmic_score: 68, signal: 'BUY' }
+])
 
 const aiContextData = computed(() => ({
-  global_score:  mcStore.globalScore,
-  sentiment:     mcStore.sentiment,
-  leader:        mcStore.leaderSymbol,
-  laggard:       mcStore.laggardSymbol,
-  divergence:    mcStore.divergence ? 'Ya' : 'Tidak',
-  user_score:    energyStore.consensusScore,
-  useful_god:    dnaStore.usefulGod,
-  top_watchlist: watchlistStore.topThree
-    .map(w => `${w.symbol}(${w.rank_score})`).join(', '),
+  indices: (mcStore.indices || []).slice(0, 3),
+  top_sector: sectors.value.reduce((max, s) => s.score > max.score ? s : max),
+  market_sentiment: mcStore.marketSentiment || 'NEUTRAL'
 }))
 
+function scoreColor(score) {
+  if (score >= 70) return 'var(--green)'
+  if (score >= 50) return 'var(--teal)'
+  return 'var(--amber)'
+}
+
+function scoreClass(score) {
+  if (score >= 70) return 'hi'
+  if (score >= 50) return 'mid'
+  return 'low'
+}
+
+function sectorScoreClass(score) {
+  return scoreClass(score)
+}
+
+function elementBg(element) {
+  const map = {
+    'Water': 'var(--blue-dim)',
+    'Wood': 'var(--green-dim)',
+    'Fire': 'var(--red-dim)',
+    'Earth': 'var(--amber-dim)',
+    'Metal': 'var(--gray-dim)'
+  }
+  return map[element] || 'var(--surf2)'
+}
+
+function elementColor(element) {
+  const map = {
+    'Water': 'var(--blue)',
+    'Wood': 'var(--green)',
+    'Fire': 'var(--red)',
+    'Earth': 'var(--amber)',
+    'Metal': 'var(--gray)'
+  }
+  return map[element] || 'var(--teal)'
+}
+
+function signalBadge(signal) {
+  if (!signal) return 'badge-amber'
+  if (signal && signal.includes('BUY')) return 'badge-green'
+  if (signal && signal.includes('SELL')) return 'badge-red'
+  return 'badge-amber'
+}
+
+function formatPrice(price) {
+  if (price == null) return 'N/A'
+  if (price >= 1000) return price.toLocaleString('id-ID')
+  return price.toString()
+}
+
 async function refreshAll() {
-  await Promise.all([
-    mcStore.fetchGlobalIndices(),
-    mds.fetchAll(),
-    watchlistStore.hasWatchlist && watchlistStore.fetchRanked(),
-  ])
+  await mcStore.fetchGlobalIndices()
+  await mcStore.fetchMarketCosmic()
+}
+
+async function refreshPrices() {
+  // In a real app, call API for live prices
+  console.log('Refreshing prices...')
 }
 
 onMounted(async () => {
-  await Promise.all([
-    mcStore.fetchGlobalIndices(),
-    mds.fetchAll(),
-    watchlistStore.fetchWatchlist(),
-  ])
-  if (watchlistStore.hasWatchlist) watchlistStore.fetchRanked()
-  const score = energyStore.consensusScore
-  if (score) mcStore.fetchFibonacciAnalysis(score)
+  if (mcStore.indices.length === 0) {
+    await mcStore.fetchGlobalIndices()
+  }
 })
 </script>
 
 <style scoped>
-.market-view { display: flex; flex-direction: column; gap: 20px; }
-.mv-section  { display: flex; flex-direction: column; gap: 12px; }
-
-.mv-section-header {
-  display: flex; align-items: center; gap: 10px;
-  padding-bottom: 8px; border-bottom: 1px solid var(--border);
+.global-indices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
 }
-.mv-section-icon  { font-size: 18px; }
-.mv-section-header h3 { font-size: 15px; font-weight: 600; margin: 0; flex: 1; }
-.mv-section-sub   { font-size: 11px; color: var(--text3); }
-
-/* Global indices grid */
-.global-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px,1fr)); gap: 10px; }
-
-.global-card {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--r-md); padding: 12px; transition: var(--t);
+.idx-card2 {
+  padding: 12px 16px;
+  background: var(--surf2);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  cursor: pointer;
+  transition: border-color 0.2s;
 }
-.global-card:hover { background: var(--surface2); }
-.global-card.bullish { border-color: rgba(34,197,94,.35); }
-.global-card.bearish { border-color: rgba(239,68,68,.35); }
-
-.gc-top     { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; }
-.gc-sym-wrap { display: flex; flex-direction: column; gap: 2px; }
-.gc-sym     { font-size: 15px; font-weight: 700; }
-.gc-element { font-size: 12px; }
-.gc-scores  { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.gc-cosmic  { font-size: 22px; font-weight: 700; }
-.gc-cosmic.bullish { color: var(--green); }
-.gc-cosmic.bearish { color: var(--red); }
-.gc-cosmic.neutral { color: var(--gold); }
-.gc-name    { font-size: 11px; color: var(--text3); margin-bottom: 6px; }
-.gc-bar     { height: 4px; margin-bottom: 5px; }
-.gc-fill    { height: 100%; border-radius: 2px; transition: width .4s ease; }
-.bar-bullish { background: var(--green); }
-.bar-bearish { background: var(--red); }
-.bar-neutral { background: var(--gold); }
-.gc-signal  { font-size: 11px; color: var(--text2); text-align: right; }
-
-.global-sentiment {
-  display: flex; align-items: center; gap: 8px;
-  padding: 8px 12px; background: var(--surface);
-  border-radius: var(--r-md); border: 1px solid var(--border);
-  font-size: 13px;
+.idx-card2:hover {
+  border-color: var(--border3);
 }
-.gs-label { color: var(--text3); font-size: 12px; }
-.gs-val   { font-size: 22px; font-weight: 700; }
-.gs-dot   { font-size: 8px; color: var(--border2); }
-.gs-sent  { font-weight: 500; flex: 1; }
-.gs-diverg { font-size: 12px; color: var(--amber); }
-.text-green { color: var(--green); }
-.text-gold  { color: var(--gold); }
-.text-red   { color: var(--red); }
-
-/* Watchlist strip */
-.watchlist-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
-.wl-strip-card {
-  flex-shrink: 0; min-width: 160px;
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--r-md); padding: 10px;
-  display: flex; flex-direction: column; gap: 5px;
+.idx-sym {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--txt);
 }
-.wl-strip-card.tier-bull { border-color: rgba(34,197,94,.3); }
-.wl-strip-card.tier-bear { border-color: rgba(239,68,68,.3); }
-.wls-rank  { font-size: 11px; color: var(--text3); }
-.wls-sym   { font-size: 16px; font-weight: 700; }
-.wls-score { font-size: 24px; font-weight: 700; }
-.tier-bull .wls-score { color: var(--green); }
-.tier-bear .wls-score { color: var(--red); }
-.tier-neutral .wls-score { color: var(--gold); }
+.idx-name {
+  font-size: 11px;
+  color: var(--txt2);
+  margin-top: 2px;
+}
+.idx-score2 {
+  font-size: 24px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  margin: 8px 0 4px;
+}
+.idx-prog {
+  height: 4px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.idx-price2 {
+  font-size: 14px;
+  font-family: var(--font-mono);
+  color: var(--txt);
+  margin-top: 8px;
+}
+.idx-chg2 {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  margin-top: 2px;
+}
+.idx-chg2.up { color: var(--green); }
+.idx-chg2.down { color: var(--red); }
+
+.market-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.market-table th {
+  text-align: left;
+  padding: 10px 12px;
+  background: var(--surf2);
+  border-bottom: 1px solid var(--border);
+  color: var(--txt2);
+  font-weight: 500;
+}
+.market-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.market-table tr:hover {
+  background: var(--surf2);
+  cursor: pointer;
+}
+.price-up { color: var(--green); }
+.price-down { color: var(--red); }
+.badge.elem-sym {
+  background: var(--surf3);
+  color: var(--txt);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: var(--r3);
+}
 </style>

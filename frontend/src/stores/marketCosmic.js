@@ -15,8 +15,8 @@ export const useMarketCosmicStore = defineStore('marketCosmic', () => {
     return Object.values(globalData.value.indices).map(idx => ({
       ...idx,
       tier: scoreTier(idx.cosmic_score),
-      alignment_type: idx.alignment_desc?.includes('Perfect') ? 'same'
-                    : idx.alignment_desc?.includes('Excellent') ? 'produces'
+      alignment_type: idx.alignment_desc?.includes?.('Perfect') ? 'same'
+                    : idx.alignment_desc?.includes?.('Excellent') ? 'produces'
                     : 'neutral',
     }))
   })

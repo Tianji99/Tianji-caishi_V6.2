@@ -27,14 +27,14 @@ export const useMarketDataStore = defineStore('marketData', () => {
   const allSymbols = computed(() => Object.keys(livePrices.value))
 
   const topGainers = computed(() =>
-    Object.entries(livePrices.value)
+    Object.entries(livePrices.value || {})
       .filter(([, v]) => v?.change_pct != null)
       .sort((a, b) => (b[1].change_pct || 0) - (a[1].change_pct || 0))
       .slice(0, 5)
       .map(([k, v]) => ({ symbol: k, ...v }))
   )
   const topLosers = computed(() =>
-    Object.entries(livePrices.value)
+    Object.entries(livePrices.value || {})
       .filter(([, v]) => v?.change_pct != null)
       .sort((a, b) => (a[1].change_pct || 0) - (b[1].change_pct || 0))
       .slice(0, 5)

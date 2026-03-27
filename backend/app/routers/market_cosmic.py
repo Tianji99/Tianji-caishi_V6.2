@@ -114,6 +114,49 @@ def get_sector_scores(
 
 # ─── FIBONACCI ENDPOINTS ──────────────────────────────────────
 
+@router.get("/prices/batch")
+def get_batch_prices(
+    symbols: str = Query("DJI,SPX,NDX,FTSE,DAX,NIKKEI", description="Comma-separated symbols"),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Get real-time prices for multiple global indices.
+    Used by Market page to load all 6 indices at once.
+    Mock implementation for now.
+    """
+    import random
+    symbol_list = [s.strip() for s in symbols.split(",")]
+    prices = {}
+    
+    mock_prices = {
+        "DJI": 38542.67, "SPX": 5123.45, "NDX": 17890.12,
+        "FTSE": 7689.23, "DAX": 18234.56, "NIKKEI": 38567.89
+    }
+    mock_changes = {
+        "DJI": 0.45, "SPX": 0.32, "NDX": 0.67,
+        "FTSE": -0.12, "DAX": 0.28, "NIKKEI": 0.55
+    }
+    
+    for symbol in symbol_list:
+        price = mock_prices.get(symbol, random.uniform(1000, 50000))
+        change = mock_changes.get(symbol, random.uniform(-1, 1))
+        prices[symbol] = {
+            "symbol": symbol,
+            "price": round(price, 2),
+            "change": round(change, 2),
+            "change_pct": round(change, 2),
+            "timestamp": datetime.utcnow().isoformat(),
+            "source": "mock"
+        }
+    
+    return {
+        "prices": prices,
+        "timestamp": datetime.utcnow().isoformat(),
+        "total_queried": len(symbol_list),
+        "successful": len(symbol_list)
+    }
+
+
 @router.get("/fibonacci/energy-zones")
 def get_fibonacci_energy_zones(
     score: float = Query(..., ge=0, le=100, description="Current consensus energy score"),
@@ -124,16 +167,21 @@ def get_fibonacci_energy_zones(
     Layer 1: Get Fibonacci zone for a given energy score.
     Returns zone definition, transition signal (if prev_score provided), and Fibonacci levels.
     """
-    zone = _fib.get_energy_zone(score)
-    transition = None
-    if prev_score is not None:
-        transition = _fib.detect_zone_transition(prev_score, score)
+    result = _fib.calc_energy_zones(score=score, prev_score=prev_score)
+    zone = result.get("zone", {})
+    transition = result.get("transition")
+    femo = result.get("femo", {})
+    
     return {
         "score":            score,
-        "zone":             zone,
+        "zone":             zone.get("zone", "NEUTRAL"),
+        "zone_details":     zone,
         "transition":       transition,
-        "fibonacci_levels": [0, 23.6, 38.2, 50.0, 61.8, 78.6, 100],
+        "femo":             femo,
+        "fibonacci_levels": result.get("fibonacci_levels", [0, 23.6, 38.2, 50.0, 61.8, 78.6, 100]),
         "golden_ratio":     61.8,
+        "current_score":    result.get("current_score", score),
+        "prev_score":       result.get("prev_score", prev_score),
     }
 
 

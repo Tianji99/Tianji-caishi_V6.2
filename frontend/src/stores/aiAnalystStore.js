@@ -1,5 +1,5 @@
 // frontend/src/stores/aiAnalystStore.js
-// Pinia store untuk AI Analyst "Pak Tian" — cache per context
+// Pinia store untuk AI Analyst "Suhu Tian" — cache per context
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import api from '@/api.js'
@@ -23,7 +23,7 @@ export const useAiAnalystStore = defineStore('aiAnalyst', () => {
   const hasAnalysis  = (ctx)  => !!analyses.value[ctx]?.text
 
   async function analyze(context, data = {}, forceRefresh = false) {
-    if (!CONTEXTS.includes(context)) return null
+    if (!context || !CONTEXTS.includes(context)) return null
     if (isLoading.value[context]) return analyses.value[context]
 
     // Return cached if exists and not forcing refresh

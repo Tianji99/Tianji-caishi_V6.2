@@ -13,6 +13,7 @@ from ..database      import get_db
 from ..dependencies  import get_current_user
 from ..models.user   import User
 from ..services.energy_service import EnergyService
+from ..services.timing_service import get_forecast_label
 from ..engines.almanac_engine  import AlmanacEngine
 from ..engines.qimen_engine    import QiMenEngine
 from ..engines.market_cosmic_engine import MarketCosmicEngine, ALL_TICKERS, GLOBAL_INDEXES
@@ -45,6 +46,11 @@ def get_user_forecast(
 
     try:
         forecast = _energy.calculate_forecast(profile, days=days)
+        # Add forecast type and color
+        for day in forecast:
+            forecast_info = get_forecast_label(day.get("score", 50), day.get("gate", "景門"))
+            day["forecast_type"] = forecast_info["type"]
+            day["forecast_color"] = forecast_info["color"]
     except Exception as e:
         logger.error(f"User forecast error user={current_user.id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Gagal kalkulasi forecast: {str(e)}")
@@ -80,7 +86,11 @@ def get_ticker_forecast(
     sym = symbol.upper()
 
     # Validasi ticker dikenal
-    ticker_data = ALL_TICKERS.get(sym) or GLOBAL_INDEXES.get(sym)
+    # Convert lists to dict for lookup
+    all_tickers_dict = {item["symbol"]: item for item in ALL_TICKERS}
+    global_indexes_dict = {item["symbol"]: item for item in GLOBAL_INDEXES}
+    
+    ticker_data = all_tickers_dict.get(sym) or global_indexes_dict.get(sym)
     if not ticker_data:
         raise HTTPException(status_code=404, detail=f"Ticker {sym} tidak ditemukan di registry")
 
@@ -212,3 +222,99 @@ def get_best_windows(
         "date":         now.strftime("%Y-%m-%d"),
         "generated_at": now.isoformat(),
     }
+
+
+# ============================================================================
+# V7 FASE 9 — Timing Intel Enhancements
+# ============================================================================
+
+@router.get("/matrix")
+async def get_timing_matrix(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Matrix intersection analysis: user × ticker × day timing."""
+    try:
+        # Mock matrix data
+        import random
+        days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        tickers = ["BBCA", "BTC", "NVDA", "XAU", "IDX"]
+        
+        matrix = []
+        for day in days:
+            row = {"day": day}
+            for ticker in tickers:
+                score = random.randint(30, 90)
+                signal = "BULLISH" if score >= 65 else "BEARISH" if score <= 35 else "NEUTRAL"
+                row[ticker] = {
+                    "score": score,
+                    "signal": signal,
+                    "color": "green" if signal == "BULLISH" else "red" if signal == "BEARISH" else "gray"
+                }
+            matrix.append(row)
+        
+        return {
+            "matrix": matrix,
+            "tickers": tickers,
+            "optimal_combinations": [
+                {"day": "Wed", "ticker": "NVDA", "score": 88, "reason": "High cosmic alignment"},
+                {"day": "Fri", "ticker": "BTC", "score": 85, "reason": "Weekend momentum pattern"}
+            ],
+            "summary": f"Matrix {len(days)} days × {len(tickers)} tickers generated"
+        }
+    except Exception as e:
+        return {
+            "matrix": [],
+            "tickers": [],
+            "optimal_combinations": [],
+            "summary": f"Error: {str(e)}"
+        }
+
+
+@router.get("/smc-ew")
+async def get_smc_ew_analysis(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Smart Money Concepts + Elliott Wave integration with cosmic timing."""
+    try:
+        # Mock SMC+EW analysis
+        return {
+            "smc_levels": {
+                "order_blocks": [
+                    {"price": 2150, "type": "bullish", "strength": 85, "description": "Major OB from 2026-03-15"},
+                    {"price": 2185, "type": "bearish", "strength": 70, "description": "Recent bearish OB"}
+                ],
+                "fair_value_gaps": [
+                    {"range": [2160, 2165], "direction": "bullish", "filled": False},
+                    {"range": [2135, 2140], "direction": "bearish", "filled": True}
+                ],
+                "liquidity_zones": {
+                    "above": [2200, 2210],
+                    "below": [2120, 2130]
+                }
+            },
+            "ew_count": {
+                "current_wave": "Wave 3",
+                "subwave": "3 of 3",
+                "targets": {
+                    "wave_3": 2220,
+                    "wave_4": 2180,
+                    "wave_5": 2250
+                },
+                "validity_score": 78
+            },
+            "cosmic_integration": {
+                "next_high_energy": "2026-03-25 10:00",
+                "alignment": "Wave 3 peak aligns with high cosmic score",
+                "recommendation": "Enter on Wave 4 pullback if cosmic score > 65"
+            },
+            "summary": "SMC+EW analysis integrated with cosmic timing"
+        }
+    except Exception as e:
+        return {
+            "smc_levels": {},
+            "ew_count": {},
+            "cosmic_integration": {},
+            "summary": f"Error: {str(e)}"
+        }

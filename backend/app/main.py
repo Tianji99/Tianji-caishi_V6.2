@@ -16,7 +16,12 @@ from .database import init_db
 from .routers  import auth, energy, profile, user, analytics, risk, report, almanac
 from .routers  import market_v2
 from .routers  import market_data
-from .routers  import timing_forecast, ai_analyst   # FIX: tambahkan import ini
+from .routers  import market_cosmic
+from .routers  import timing_forecast, ai_analyst, notifications, preferences   # FIX: tambahkan import ini
+from .routers  import ticker_profile   # V7: Ticker Profiler router
+from .routers  import screener        # V7: Multi‑Bagger Screener router
+from .routers  import dna             # V7: DNA (Metafisika Profile) router
+from .routers  import daily           # V7.1: Daily cosmic router
 
 # ── Logging ──────────────────────────────────────────────────────
 logging.basicConfig(
@@ -28,8 +33,8 @@ logger = logging.getLogger(__name__)
 # ── FastAPI App ───────────────────────────────────────────────────
 app = FastAPI(
     title=settings.APP_NAME,
-    version="6.3.1",   # FIX: update version
-    description="Chinese Metaphysics Financial Oracle — 天機財市 v6.3.1",
+    version="7.0.0",   # V7 Upgrade
+    description="Chinese Metaphysics Financial Oracle — 天機財市 v7.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
@@ -71,7 +76,7 @@ async def generic_exception_handler(request: Request, exc: Exception):
 # ── Startup ───────────────────────────────────────────────────────
 @app.on_event("startup")
 async def startup_event():
-    logger.info(f"Starting TianJi CaiShi v6.3.1")
+    logger.info(f"Starting TianJi CaiShi v7.0.0")
     try:
         init_db()
         logger.info("Database initialized")
@@ -83,10 +88,10 @@ async def startup_event():
 def health_check():
     return {
         "status":   "healthy",
-        "version":  "6.3.1",
+        "version":  "7.0.0",
         "app":      "TianJi CaiShi",
         "fixes":    ["bazi_engine_v2", "market_prices_live", "timing_forecast_router",
-                     "pillar_explanations", "watchlist_useful_god"],
+                     "pillar_explanations", "watchlist_useful_god", "notifications_system", "market_data_v2"],
     }
 
 @app.get("/api/ping", tags=["health"])
@@ -102,12 +107,33 @@ app.include_router(profile.router,          prefix=PREFIX)
 app.include_router(user.router,             prefix=PREFIX)
 app.include_router(market_v2.router,        prefix=PREFIX)
 app.include_router(market_data.router,       prefix=PREFIX)
+app.include_router(market_cosmic.router,     prefix=PREFIX)
 app.include_router(analytics.router,        prefix=PREFIX)
 app.include_router(risk.router,             prefix=PREFIX)
 app.include_router(report.router,           prefix=PREFIX)
 app.include_router(almanac.router,          prefix=PREFIX)
 app.include_router(timing_forecast.router,  prefix=PREFIX)   # FIX: router baru
 app.include_router(ai_analyst.router,       prefix=PREFIX)   # NEW: AI analyst router
+app.include_router(notifications.router,     prefix=PREFIX)   # V7: notifications router
+app.include_router(preferences.router,       prefix=PREFIX)   # V7: preferences router
+app.include_router(ticker_profile.router,    prefix=PREFIX)   # V7: Ticker Profiler router
+app.include_router(screener.router,          prefix=PREFIX)   # V7: Multi‑Bagger Screener router
+app.include_router(dna.router,               prefix=PREFIX)   # V7: DNA (Metafisika Profile) router
+app.include_router(daily.router,             prefix=PREFIX)   # V7.1: Daily cosmic router
+
+# Compatibility endpoint for frontend calling /ai/analyze
+from fastapi import Depends
+from .dependencies import get_current_user
+from .database import get_db
+from .routers.ai_analyst import ai_analyze as ai_analyst_analyze
+
+@app.post(f"{PREFIX}/ai/analyze")
+async def ai_analyze_compat(
+    current_user = Depends(get_current_user),
+    db = Depends(get_db)
+):
+    """Forward to ai-analyst/analyze for frontend compatibility."""
+    return await ai_analyst_analyze(current_user, db)
 
 logger.info(f"All routers registered under {PREFIX}")
-logger.info("v6.3.1 — timing_forecast router ACTIVE")
+logger.info("v7.0.0 — notifications router ACTIVE")

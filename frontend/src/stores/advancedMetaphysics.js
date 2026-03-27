@@ -13,6 +13,7 @@ export const useAdvancedMetaphysicsStore = defineStore('advancedMetaphysics', ()
   const isDangerDay = computed(() => almanacData.value?.is_danger_day || false)
   const isGoodDay   = computed(() => {
     const o = almanacData.value?.day_officer
+    if (!o || typeof o !== 'string') return false
     return ['成','開','定','生'].includes(o)
   })
 

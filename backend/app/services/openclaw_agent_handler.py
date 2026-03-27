@@ -5,7 +5,7 @@
 #
 # KONSEP UTAMA:
 # TianJi berjalan DI DALAM OpenClaw agent environment.
-# "Pak Tian" adalah persona yang didefinisikan di SKILL.md OpenClaw,
+# "Suhu Tian" adalah persona yang didefinisikan di SKILL.md OpenClaw,
 # dan dipanggil melalui mekanisme internal agent.
 #
 # Dua mode operasi:
@@ -49,7 +49,7 @@ class AnalysisContext(str, Enum):
 
 # ── Persona & Template ─────────────────────────────────────
 
-PAK_TIAN_PERSONA = """Kamu adalah "Pak Tian", analis metafisika keuangan senior dengan pengalaman 20 tahun.
+PAK_TIAN_PERSONA = """Kamu adalah "Suhu Tian", analis metafisika keuangan senior dengan pengalaman 20 tahun.
 
 KEPRIBADIAN:
 - Berbicara Bahasa Indonesia yang natural, friendly, dan profesional
@@ -169,10 +169,10 @@ class OpenClawAgentHandler:
         yang memiliki akses ke memory, skills, dan capabilities.
         
         Untuk implementasi saat ini, menggunakan template dengan
-        persona Pak Tian yang didefinisikan di SKILL.md.
+        persona Suhu Tian yang didefinisikan di SKILL.md.
         """
         # Di OpenClaw native mode, kita bisa menggunakan template yang enhanced
-        # dengan persona Pak Tian dari skill file
+        # dengan persona Suhu Tian dari skill file
         skill_prompt = self._load_skill_prompt()
         user_message = self._format_context_message(context, data)
         
@@ -186,7 +186,7 @@ class OpenClawAgentHandler:
         return self._via_template(context, data)
 
     def _load_skill_prompt(self) -> str:
-        """Baca persona Pak Tian dari SKILL.md OpenClaw."""
+        """Baca persona Suhu Tian dari SKILL.md OpenClaw."""
         skill_paths = [
             TIANJI_SKILL_PATH,
             Path("/mnt/user-data/uploads/tianji_analyst_skill.md"),

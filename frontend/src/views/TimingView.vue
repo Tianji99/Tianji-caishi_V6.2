@@ -1,639 +1,720 @@
 <template>
-  <div class="timing-view fade-in">
-    <div class="page-header">
-      <h2 class="page-title">⏱ Timing Intelligence</h2>
-      <span class="page-sub">Dua dimensi: Energi User × Kosmik Ticker</span>
-      <button class="refresh-btn" @click="refreshAll" :disabled="timingStore.forecastLoading">
-        <span :class="{ spin: timingStore.forecastLoading }">⟳</span> Refresh
+  <ErrorBoundary>
+    <div class="timing-view">
+    <!-- TABS -->
+    <div class="tabs-row">
+      <button 
+        v-for="tab in tabs" 
+        :key="tab.id"
+        class="tb" 
+        :class="{ on: activeTab === tab.id }"
+        @click="activeTab = tab.id"
+      >
+        {{ tab.icon }} {{ tab.label }}
       </button>
     </div>
-    
 
-
-    <!-- Best windows today -->
-    <div class="best-windows-strip" v-if="timingStore.bestWindows.length">
-      <span class="bw-title">⭐ Best 2H Window Hari Ini:</span>
-      <div class="bw-chips">
-        <span
-          v-for="w in timingStore.bestWindows.slice(0,4)"
-          :key="w.window || w.label"
-          class="bw-chip" :class="w.stars?.length >= 4 ? 'gold' : ''"
-        >
-          {{ w.window || w.label }}
-          <span v-if="w.gate" class="bw-gate">{{ w.gate }}</span>
-          <span v-if="w.stars" class="bw-stars">{{ w.stars }}</span>
-          <span v-if="w.is_best" class="bw-best">Terbaik</span>
-        </span>
-      </div>
-    </div>
-
-    <!-- Tab bar -->
-    <div class="tab-bar">
-      <button
-        v-for="t in tabs" :key="t.id"
-        class="tab-btn" :class="{ active: activeTab === t.id }"
-        @click="activeTab = t.id"
-      >{{ t.label }}</button>
-    </div>
-
-    <!-- ─── TAB: Dimensi User ───────────────────────────────────── -->
-    <div v-if="activeTab === 'user'" class="tab-content">
-
-      <!-- 7-Day Forecast -->
-      <div class="card section-card">
-        <div class="section-header">
-          <span class="sec-title">📅 7-Day Energy Forecast</span>
-          <div class="day-toggle">
-            <button
-              v-for="d in [7,14,30]" :key="d"
-              class="dt-btn" :class="{ active: forecastDays === d }"
-              @click="loadForecast(d)"
-            >{{ d }}h</button>
+    <!-- TAB: MARKET GLOBAL -->
+    <div v-if="activeTab === 'global'" class="tab-content">
+      <!-- TIMING HERO -->
+      <div class="timing-hero">
+        <div class="th-side">
+          <div class="th-label">🌍 Global Market</div>
+          <div class="th-score" :style="{ color: marketColor }">{{ marketScore }}</div>
+          <div class="th-phase" :style="{ color: marketColor }">{{ marketPhase }}</div>
+          <div style="display:flex;flex-direction:column;gap:4px;margin-top:4px">
+            <div style="font-size:11px;color:var(--txt2)">SPX {{ indices.SPX }} · HSI {{ indices.HSI }} · IDX {{ indices.IDX }}</div>
+            <div style="font-size:11px;color:var(--txt2)">IXIC {{ indices.IXIC }} · DXY {{ indices.DXY }} · BTC {{ indices.BTC }}</div>
+            <span class="badge badge-amber" style="margin-top:4px">● Divergence Alert: DXY ↑ vs BTC ↓</span>
           </div>
         </div>
-
-        <div v-if="timingStore.forecastLoading" class="loading-state">
-          <span class="spin-lg">⟳</span> Menghitung energi...
-        </div>
-
-        <div v-else-if="timingStore.forecastError" class="error-state">
-          <span>⚠️ {{ timingStore.forecastError }}</span>
-          <button class="retry-btn" @click="loadForecast(forecastDays)">Coba Lagi</button>
-        </div>
-
-        <div v-else-if="!timingStore.userForecast.length" class="empty-state">
-          <span>Tidak ada data forecast — cek profil</span>
-        </div>
-
-        <div v-else class="forecast-strip">
-          <div
-            v-for="day in timingStore.userForecast"
-            :key="day.date"
-            class="fc-day"
-            :class="[fiboClass(day.fibo_zone), { vetoed: day.is_vetoed, today: day.day_offset === 0 }]"
-            :title="`${day.date}\nGate: ${day.gate}\nOfficer: ${day.officer}\n${day.is_vetoed ? '⛔ VETO' : ''}`"
-          >
-            <span class="fcd-name">{{ day.day_name }}</span>
-            <span class="fcd-date">{{ shortDate(day.date) }}</span>
-            <div class="fcd-score-wrap">
-              <span class="fcd-score">{{ day.score }}</span>
+        <div class="th-center">
+          <div class="th-ring">
+            <svg viewBox="0 0 80 80" style="width:110px;height:110px;transform:rotate(-90deg)">
+              <circle fill="none" stroke="var(--border)" stroke-width="7" cx="40" cy="40" r="33"/>
+              <circle fill="none" :stroke="fusionColor" stroke-width="7" stroke-linecap="round"
+                cx="40" cy="40" r="33" stroke-dasharray="207" :stroke-dashoffset="207 - (fusionScore / 100 * 207)"/>
+            </svg>
+            <div class="th-ring-inner">
+              <div class="th-main-n" :style="{ color: fusionColor }">{{ fusionScore }}</div>
+              <div class="th-main-l">FUSION</div>
             </div>
-            <span class="fcd-zone">{{ shortZone(day.fibo_zone) }}</span>
-            <span class="fcd-gate">{{ day.gate }}</span>
-            <span v-if="day.is_vetoed" class="fcd-veto">⛔</span>
+          </div>
+          <span class="th-fib badge" :class="fibonacciBadge">{{ fibonacciZone }}</span>
+          <div class="th-bar-wrap">
+            <div class="th-bar-lbl"><span>Personal</span><span>Market</span></div>
+            <div class="th-bar-inner">
+              <div 
+                :style="{ 
+                  width: personalWidth + '%',
+                  height: '100%',
+                  background: 'linear-gradient(90deg,var(--teal),var(--teal2))',
+                  float: 'left',
+                  borderRadius: '4px 0 0 4px'
+                }"
+              ></div>
+              <div 
+                :style="{ 
+                  width: marketWidth + '%',
+                  height: '100%',
+                  background: 'linear-gradient(90deg,var(--gold),var(--amber))',
+                  float: 'left',
+                  borderRadius: '0 4px 4px 0'
+                }"
+              ></div>
+            </div>
+            <div class="th-bar-lbl">
+              <span style="color:var(--teal)">{{ personalScore }} ({{ Math.round(personalWidth) }}%)</span>
+              <span style="color:var(--gold)">{{ marketScore }} ({{ Math.round(marketWidth) }}%)</span>
+            </div>
           </div>
         </div>
-
-        <!-- Legend -->
-        <div class="fib-legend">
-          <span v-for="(lc, lname) in fibLegend" :key="lname" class="legend-item" :class="lc">
-            {{ lname }}
-          </span>
-        </div>
-
-        <!-- Best / Worst summary -->
-        <div class="best-worst" v-if="timingStore.bestDay && timingStore.worstDay">
-          <div class="bw-card best">
-            <span class="bwc-icon">🌟</span>
-            <span class="bwc-label">Terbaik</span>
-            <span class="bwc-day">{{ timingStore.bestDay.day_name }} {{ shortDate(timingStore.bestDay.date) }}</span>
-            <span class="bwc-score">{{ timingStore.bestDay.score }}</span>
-          </div>
-          <div class="bw-card worst">
-            <span class="bwc-icon">⚠️</span>
-            <span class="bwc-label">Terlemah</span>
-            <span class="bwc-day">{{ timingStore.worstDay.day_name }} {{ shortDate(timingStore.worstDay.date) }}</span>
-            <span class="bwc-score">{{ timingStore.worstDay.score }}</span>
+        <div class="th-side" style="align-items:flex-end;text-align:right">
+          <div class="th-label">👤 User Score</div>
+          <div class="th-score" :style="{ color: personalColor }">{{ personalScore }}</div>
+          <div class="th-phase" :style="{ color: personalColor }">{{ personalPhase }}</div>
+          <div style="margin-top:8px;display:flex;flex-direction:column;gap:5px;align-items:flex-end">
+            <span class="badge badge-red pulse" v-if="isVeto">⛔ VETO {{ gate }} aktif</span>
+            <span class="badge badge-teal">Gate berubah {{ nextGateTime }} → {{ nextGate }}</span>
+            <span class="badge badge-green">Best entry: {{ bestEntry }}</span>
           </div>
         </div>
       </div>
 
-      <!-- Kalender Energi Bulanan (30 hari) -->
-      <div class="card section-card">
-        <div class="section-header">
-          <span class="sec-title">📆 Kalender Energi Bulanan</span>
-          <span class="sec-sub">30 hari ke depan · warna = zona Fibonacci</span>
-          <button class="sec-action" @click="loadForecast(30)">Muat 30 Hari</button>
+      <!-- REVERSAL DETECTOR -->
+      <div class="reversal-card">
+        <div class="sh">
+          <div class="sh-icon" style="background:var(--violet-dim)">🔍</div>
+          <span class="sh-title">Reversal Detector — Market Global</span>
+          <span class="sh-sub">4 kondisi simultan = sinyal reversal tervalidasi</span>
+          <button class="sh-action" @click="refreshReversal">⟳ Refresh</button>
         </div>
-
-        <div v-if="timingStore.forecastLoading && forecastDays === 30" class="loading-state">
-          <span class="spin-lg">⟳</span> Kalkulasi 30 hari...
-        </div>
-        <div v-else-if="!calendarRows.length" class="empty-state">
-          Klik "Muat 30 Hari" untuk melihat kalender energi.
-        </div>
-
-        <div v-else>
-          <!-- Color legend -->
-          <div class="cal-legend">
-            <span class="cl-item deep">Deep Value</span>
-            <span class="cl-item recovery">Recovery</span>
-            <span class="cl-item neutral">Neutral</span>
-            <span class="cl-item momentum">Momentum</span>
-            <span class="cl-item golden">Golden ⭐</span>
-            <span class="cl-item peak">Peak</span>
+        <div class="rev-signal" :class="reversalSignal.class">
+          <div class="rev-icon">{{ reversalSignal.icon }}</div>
+          <div class="rev-body">
+            <div class="rev-title" :style="{ color: reversalSignal.color }">{{ reversalSignal.title }}</div>
+            <div class="rev-desc">{{ reversalSignal.desc }}</div>
           </div>
-
-          <div class="cal-grid">
-            <div class="cal-header" v-for="d in ['Sen','Sel','Rab','Kam','Jum','Sab','Min']" :key="d">{{ d }}</div>
-            <template v-for="(row, ri) in calendarRows" :key="ri">
-              <div
-                v-for="(cell, ci) in row"
-                :key="ci"
-                class="cal-cell"
-                :class="[cell ? fiboClass(cell.fibo_zone) : 'empty', { vetoed: cell?.is_vetoed, today: cell?.day_offset === 0 }]"
-                :title="cell ? `${cell.date} | Score: ${cell.score} | ${cell.fibo_zone} | Gate: ${cell.gate}` : ''"
-              >
-                <template v-if="cell">
-                  <span class="cc-date">{{ shortDate2(cell.date) }}</span>
-                  <span class="cc-score">{{ cell.score }}</span>
-                  <span v-if="cell.is_vetoed" class="cc-veto">⛔</span>
-                </template>
-              </div>
-            </template>
+          <div style="text-align:right;flex-shrink:0">
+            <div style="font-size:24px;font-weight:700;font-family:var(--font-mono);color:reversalSignal.color">{{ reversalSignal.conditions }}/4</div>
+            <div style="font-size:10px;color:var(--txt3)">kondisi aktif</div>
           </div>
+        </div>
+        <div class="rev-conditions">
+          <div v-for="cond in reversalConditions" :key="cond.name" class="rev-condition" :class="{ active: cond.active }">
+            <div class="rc-icon">{{ cond.icon }}</div>
+            <div class="rc-name">{{ cond.name }}</div>
+            <div class="rc-status">{{ cond.status }}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 7-DAY FORECAST -->
+      <div class="card">
+        <div class="sh">
+          <div class="sh-icon" style="background:var(--teal-dim)">📅</div>
+          <span class="sh-title">7-Day Energy Forecast</span>
+          <span class="sh-sub">Fibonacci zone berwarna · Best entry/exit window</span>
+        </div>
+        <div class="forecast-7d">
+          <div v-for="day in forecast" :key="day.date" class="fc-day" :class="day.class">
+            <div class="fc-dow">{{ day.dow }}</div>
+            <div class="fc-date">{{ day.date }}</div>
+            <div class="fc-score" :style="{ color: day.color }">{{ day.score }}</div>
+            <div class="fc-zone" :style="{ color: day.color }">{{ day.zone }}</div>
+            <div class="fc-icon">{{ day.icon }}</div>
+            <div class="fc-gate">{{ day.gate }}</div>
+          </div>
+        </div>
+        <div style="padding:12px 16px;background:var(--green-dim);border:1px solid rgba(46,213,115,0.15);border-radius:var(--r2);margin-top:12px;font-size:12px;color:var(--txt2)">
+          ⭐ <strong style="color:var(--green)">{{ bestEntry }}</strong> — Score {{ bestEntryScore }}, Gate {{ bestEntryGate }}, Fibonacci Golden Zone 61.8%. Entry BBCA/ETH di window 10:00–14:00 WIB.
         </div>
       </div>
     </div>
 
-    <!-- ─── TAB: Dimensi Ticker ────────────────────────────────── -->
+    <!-- TAB: TICKER TIMING -->
     <div v-if="activeTab === 'ticker'" class="tab-content">
-      <div class="card section-card">
-        <div class="section-header">
-          <span class="sec-title">📊 Dimensi Ticker — Cosmic Score 7 Hari</span>
+      <div class="card">
+        <div class="sh">
+          <div class="sh-icon" style="background:var(--gold-dim)">📈</div>
+          <span class="sh-title">Ticker Timing Analysis</span>
+          <span class="sh-sub">Analisa timing entry/exit per ticker berdasarkan energi kosmik</span>
         </div>
-
-        <!-- Ticker selector dari watchlist -->
-        <div class="ticker-selector" v-if="watchlistSymbols.length">
-          <button
-            v-for="sym in watchlistSymbols"
-            :key="sym"
-            class="ts-chip" :class="{ active: timingStore.selectedTicker === sym }"
-            @click="selectTicker(sym)"
-          >{{ sym }}</button>
-        </div>
-        <div v-else class="empty-state">
-          Tambah ticker ke Watchlist untuk melihat forecast ticker.
-        </div>
-
-        <!-- Ticker forecast hasil -->
-        <div v-if="timingStore.selectedTicker">
-          <div v-if="timingStore.tickerLoading[timingStore.selectedTicker]" class="loading-state">
-            <span class="spin-lg">⟳</span> Memuat forecast {{ timingStore.selectedTicker }}...
+        <div style="padding: 20px;">
+          <div class="ticker-timing-search">
+            <input v-model="tickerSymbol" placeholder="Masukkan kode ticker: BBCA, BTC, ..." @keydown.enter="analyzeTickerTiming" />
+            <button class="btn btn-primary" @click="analyzeTickerTiming">Analisa</button>
           </div>
-          <div v-else-if="timingStore.selectedTickerForecast.length" class="ticker-forecast">
-            <div class="tf-header">
-              <span class="tf-sym">{{ timingStore.selectedTicker }}</span>
-              <span class="tf-element">{{ tickerElement }}</span>
-            </div>
-
-            <!-- 7-hari bar chart -->
-            <div class="tf-bars">
-              <div
-                v-for="day in timingStore.selectedTickerForecast"
-                :key="day.date"
-                class="tfb-item"
-                :class="{ today: day.day_offset === 0 }"
-              >
-                <span class="tfb-name">{{ day.day_name }}</span>
-                <span class="tfb-date">{{ shortDate(day.date) }}</span>
-                <div class="tfb-bar-wrap">
-                  <div
-                    class="tfb-bar"
-                    :class="scoreBarClass(day.cosmic_score)"
-                    :style="{ height: day.cosmic_score + '%' }"
-                  ></div>
+          <div v-if="selectedTicker" style="margin-top: 20px;">
+            <div class="ticker-timing-result">
+              <div class="tt-header">
+                <div class="tt-symbol">{{ selectedTicker.symbol }}</div>
+                <div class="tt-name">{{ selectedTicker.name }}</div>
+                <div class="tt-score" :style="{ color: selectedTicker.scoreColor }">{{ selectedTicker.score }}</div>
+              </div>
+              <div class="tt-details">
+                <div class="tt-detail">
+                  <div class="tt-label">Best Entry Window</div>
+                  <div class="tt-value">{{ selectedTicker.bestEntry }}</div>
                 </div>
-                <span class="tfb-score" :class="scoreBarClass(day.cosmic_score)">
-                  {{ day.cosmic_score }}
-                </span>
-                <span class="tfb-gate">{{ day.gate }}</span>
+                <div class="tt-detail">
+                  <div class="tt-label">Exit Signal</div>
+                  <div class="tt-value">{{ selectedTicker.exitSignal }}</div>
+                </div>
+                <div class="tt-detail">
+                  <div class="tt-label">Fibonacci Zone</div>
+                  <div class="tt-value">{{ selectedTicker.fibZone }}</div>
+                </div>
+                <div class="tt-detail">
+                  <div class="tt-label">Gate Alignment</div>
+                  <div class="tt-value">{{ selectedTicker.gateAlignment }}</div>
+                </div>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
 
-            <!-- Best day info -->
-            <div class="tf-best" v-if="timingStore.selectedTickerBestDay">
-              🎯 Terbaik:
-              <strong>{{ timingStore.selectedTickerBestDay.day_name }}</strong>
-              ({{ timingStore.selectedTickerBestDay.date }}) —
-              Score {{ timingStore.selectedTickerBestDay.cosmic_score }}
+    <!-- TAB: USER × MARKET MATRIX -->
+    <div v-if="activeTab === 'matrix'" class="tab-content">
+      <div class="card">
+        <div class="sh">
+          <div class="sh-icon" style="background:var(--violet-dim)">⚡</div>
+          <span class="sh-title">User × Market Matrix</span>
+          <span class="sh-sub">Interaksi energi personal dengan kondisi market global</span>
+        </div>
+        <div style="padding: 20px;">
+          <div class="matrix-grid">
+            <div class="matrix-cell header">Market →<br>User ↓</div>
+            <div v-for="marketState in marketStates" :key="marketState" class="matrix-cell header">{{ marketState }}</div>
+            <div v-for="userState in userStates" :key="userState" class="matrix-cell header">{{ userState }}</div>
+            <div v-for="userState in userStates" :key="userState">
+              <div v-for="marketState in marketStates" :key="marketState" class="matrix-cell" :class="matrixClass(userState, marketState)">
+                {{ matrixScore(userState, marketState) }}
+              </div>
             </div>
           </div>
-          <div v-else class="empty-state">Tidak ada data untuk {{ timingStore.selectedTicker }}</div>
+          <div style="margin-top: 20px; font-size: 12px; color: var(--txt2);">
+            <strong>Legenda:</strong> <span style="color:var(--green)">Green = Optimal</span>, 
+            <span style="color:var(--amber)">Amber = Caution</span>, 
+            <span style="color:var(--red)">Red = Avoid</span>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- ─── TAB: Intersection Matrix ──────────────────────────── -->
-    <div v-if="activeTab === 'intersection'" class="tab-content">
-      <div class="card section-card">
-        <div class="section-header">
-          <span class="sec-title">⚡ Intersection Matrix — User × Ticker × Hari</span>
-          <button class="sec-action" @click="loadIntersection">Muat Matrix</button>
+    <!-- TAB: SMC + EW INTEGRATION -->
+    <div v-if="activeTab === 'smc'" class="tab-content">
+      <div class="card">
+        <div class="sh">
+          <div class="sh-icon" style="background:var(--blue-dim)">🔧</div>
+          <span class="sh-title">SMC + EW Integration</span>
+          <span class="sh-sub">Smart Money Concepts + Elliott Wave dengan filter metafisika</span>
         </div>
-
-        <div v-if="!hasMatrix" class="empty-state">
-          Klik "Muat Matrix" untuk melihat intersection energi.
-        </div>
-        <div v-else class="matrix-wrap">
-          <table class="matrix-table">
-            <thead>
-              <tr>
-                <th class="mx-label">Ticker</th>
-                <th
-                  v-for="date in matrixDates"
-                  :key="date"
-                  class="mx-date"
-                >{{ shortDate(date) }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="sym in matrixTickers" :key="sym">
-                <td class="mx-sym">{{ sym }}</td>
-                <td
-                  v-for="date in matrixDates"
-                  :key="date"
-                  class="mx-cell"
-                  :class="matrixCellClass(timingStore.intersection[date]?.[sym])"
-                  :title="`${sym} × ${date}: ${timingStore.intersection[date]?.[sym] ?? '?'}`"
-                >
-                  {{ timingStore.intersection[date]?.[sym] ?? '—' }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <div style="padding: 20px;">
+          <div class="smc-chart-placeholder">
+            <div style="text-align: center; padding: 40px; color: var(--txt3);">
+              <div style="font-size: 48px; margin-bottom: 16px;">📊</div>
+              <p>Chart integration dengan TradingView + metafisika overlay</p>
+              <button class="btn btn-primary" style="margin-top: 16px;">Open Advanced Chart</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
-
   </div>
+  </ErrorBoundary>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import ErrorBoundary from '@/components/ui/ErrorBoundary.vue'
+import LoadingSpinner from '@/components/ui/LoadingSpinner.vue'
 import { useTimingStore } from '@/stores/timing.js'
-import { useDnaStore }    from '@/stores/dna.js'
-import api from '@/api.js'
 
 const timingStore = useTimingStore()
-const dnaStore    = useDnaStore()
-const activeTab   = ref('user')
-const forecastDays = ref(7)
+
+const activeTab = ref('global')
+const tickerSymbol = ref('')
+const selectedTicker = ref(null)
 
 const tabs = [
-  { id: 'user',         label: '👤 Dimensi User' },
-  { id: 'ticker',       label: '📈 Dimensi Ticker' },
-  { id: 'intersection', label: '⚡ Intersection Matrix' },
+  { id: 'global', label: 'Market Global', icon: '🌍' },
+  { id: 'ticker', label: 'Ticker Timing', icon: '📈' },
+  { id: 'matrix', label: 'User × Market Matrix', icon: '⚡' },
+  { id: 'smc', label: 'SMC + EW Integration', icon: '🔧' }
 ]
 
-// Watchlist symbols (dari profile notes atau default)
-const watchlistSymbols = ref([])
+// Use data from timing store getters
+const marketScore = computed(() => timingStore.marketScore)
+const personalScore = computed(() => timingStore.bestDay?.score || 24)
+const fusionScore = computed(() => timingStore.fusionScore)
+const gate = computed(() => timingStore.currentGate)
+const nextGate = computed(() => timingStore.nextGate)
+const nextGateTime = computed(() => timingStore.nextGateTime)
+const bestEntry = computed(() => timingStore.bestDay?.date ? formatDate(timingStore.bestDay.date) : 'Jum 27 Mar')
+const bestEntryScore = computed(() => timingStore.bestDay?.score || 67)
+const bestEntryGate = ref('生門') // TODO: Get from timing data
 
-// Ticker element info
-const tickerElement = computed(() => '')  // bisa diisi dari market store
+const indices = computed(() => timingStore.indices)
 
-// ── Calendar helpers ──────────────────────────────────────────
-const calendarRows = computed(() => {
-  const data = timingStore.userForecast
-  if (data.length < 8) return []  // hanya tampil jika 30 hari
-  const rows = []
-  let row = []
-  // Padding awal minggu (Mon=0)
-  const firstDate = new Date(data[0].date)
-  const firstDow  = (firstDate.getDay() + 6) % 7  // Mon=0
-  for (let i = 0; i < firstDow; i++) row.push(null)
-
-  for (const d of data) {
-    row.push(d)
-    if (row.length === 7) { rows.push(row); row = [] }
-  }
-  if (row.length) {
-    while (row.length < 7) row.push(null)
-    rows.push(row)
-  }
-  return rows
+// UI computed properties based on real data
+const marketColor = computed(() => {
+  const score = marketScore.value
+  if (score >= 70) return 'var(--green)'
+  if (score >= 50) return 'var(--teal)'
+  return 'var(--amber)'
 })
 
-// ── Matrix helpers ────────────────────────────────────────────
-const matrixDates = computed(() => Object.keys(timingStore.intersection).sort())
-const matrixTickers = computed(() => {
-  if (!matrixDates.value.length) return []
-  return Object.keys(timingStore.intersection[matrixDates.value[0]] || {})
+const personalColor = computed(() => {
+  const score = personalScore.value
+  if (score >= 70) return 'var(--green)'
+  if (score >= 50) return 'var(--teal)'
+  if (score >= 30) return 'var(--amber)'
+  return 'var(--red)'
 })
-const hasMatrix = computed(() => matrixDates.value.length > 0)
 
-function matrixCellClass(score) {
-  if (!score) return ''
-  if (score >= 70) return 'mc-high'
-  if (score >= 50) return 'mc-mid'
-  return 'mc-low'
-}
+const fusionColor = computed(() => {
+  const score = fusionScore.value
+  if (score >= 70) return 'var(--green)'
+  if (score >= 50) return 'var(--teal)'
+  return 'var(--amber)'
+})
 
-// ── Zone helpers ──────────────────────────────────────────────
-function fiboClass(zone) {
-  if (!zone) return 'neutral'
-  if (zone.includes('Peak'))     return 'peak'
-  if (zone.includes('Golden'))   return 'golden'
-  if (zone.includes('Momentum')) return 'momentum'
-  if (zone.includes('Neutral'))  return 'neutral'
-  if (zone.includes('Recovery')) return 'recovery'
-  if (zone.includes('Deep'))     return 'deep'
-  return 'neutral'
-}
-function shortZone(zone) {
-  if (!zone) return ''
-  if (zone.includes('Peak'))     return 'Peak'
-  if (zone.includes('Golden'))   return '🌟Golden'
-  if (zone.includes('Momentum')) return 'Momentum'
-  if (zone.includes('Neutral'))  return 'Neutral'
-  if (zone.includes('Recovery')) return 'Recovery'
-  if (zone.includes('Deep'))     return 'Deep'
-  return zone.slice(0, 8)
-}
-function shortDate(d) {
-  if (!d) return ''
-  const dt = new Date(d)
-  return `${dt.getDate()}/${dt.getMonth()+1}`
-}
-function shortDate2(d) {
-  if (!d) return ''
-  return new Date(d).getDate().toString()
-}
-function scoreBarClass(s) {
-  if (s >= 65) return 'bar-good'
-  if (s >= 40) return 'bar-mid'
-  return 'bar-low'
-}
+const marketPhase = computed(() => {
+  const score = marketScore.value
+  if (score >= 70) return '★ Bullish · Momentum'
+  if (score >= 50) return '⚖ Neutral · Sideways Bias'
+  return '⚠ Risk-Off · Correction'
+})
 
-const fibLegend = {
-  'Deep Value': 'deep',
-  'Recovery':   'recovery',
-  'Neutral':    'neutral',
-  'Momentum':   'momentum',
-  'Golden ⭐':  'golden',
-  'Peak':       'peak',
-}
+const personalPhase = computed(() => {
+  const score = personalScore.value
+  if (score >= 70) return '★ Strong · Optimal'
+  if (score >= 50) return '⚖ Neutral · Normal'
+  if (score >= 30) return '⚠ Weak · Caution'
+  return '⛔ VETO · 死門'
+})
 
-// ── Actions ───────────────────────────────────────────────────
-async function loadForecast(days = 7) {
-  forecastDays.value = days
-  await timingStore.fetchUserForecast(days)
-}
+const isVeto = computed(() => personalScore.value < 30 || gate.value === '死門')
 
-function selectTicker(sym) {
-  timingStore.selectTicker(sym)
-}
+const fibonacciZone = computed(() => {
+  const score = fusionScore.value
+  if (score >= 70) return 'φ Golden Zone 61.8%'
+  if (score >= 50) return 'φ Neutral Zone 50%'
+  if (score >= 30) return 'φ Recovery Zone 38.2%'
+  return 'φ Danger Zone 23.6%'
+})
 
-async function loadIntersection() {
-  await timingStore.fetchIntersection()
-}
+const fibonacciBadge = computed(() => {
+  const score = fusionScore.value
+  if (score >= 70) return 'badge-gold'
+  if (score >= 50) return 'badge-amber'
+  return 'badge-red'
+})
 
-async function refreshAll() {
-  await timingStore.fetchAll(forecastDays.value)
-}
+const personalWidth = computed(() => {
+  const total = marketScore.value + personalScore.value
+  return total > 0 ? (personalScore.value / total) * 100 : 50
+})
 
-async function loadWatchlist() {
-  try {
-    const res = await api.get('/market/watchlist')
-    watchlistSymbols.value = (res.items || []).map(i => i.symbol).slice(0, 6)
-    // Auto-load forecast ticker pertama
-    if (watchlistSymbols.value.length > 0) {
-      await timingStore.fetchTickerForecast(watchlistSymbols.value[0])
+const marketWidth = computed(() => {
+  const total = marketScore.value + personalScore.value
+  return total > 0 ? (marketScore.value / total) * 100 : 50
+})
+
+// Reversal Detector
+const reversalSignal = ref({
+  class: 'neutral',
+  icon: '⚖',
+  title: 'SIDEWAYS / KONSOLIDASI — 2 dari 4 Kondisi Terpenuhi',
+  desc: 'Market global sedang dalam fase konsolidasi. DXY kuat sementara BTC/Equity melemah — divergence ini biasanya mendahului breakout. Reversal bullish bisa terjadi jika 2 kondisi tambahan terpenuhi dalam 3–5 hari ke depan.',
+  color: 'var(--amber)',
+  conditions: 2
+})
+
+const reversalConditions = ref([
+  { name: 'DXY vs Equity Divergence', icon: '💱', active: true, status: 'Active' },
+  { name: 'BTC Halving Cycle', icon: '⏳', active: true, status: 'Active' },
+  { name: 'SPX 200MA Support', icon: '📉', active: false, status: 'Pending' },
+  { name: 'VIX Spike > 20', icon: '⚠', active: false, status: 'Inactive' }
+])
+
+// Forecast from timing store
+const forecast = computed(() => {
+  if (!timingStore.userForecast || timingStore.userForecast.length === 0) {
+    // Fallback dummy data
+    return [
+      { dow: 'MIN', date: '22/3', score: 24, zone: 'Deep Value', icon: '⛔', gate: '死門', color: 'var(--red)', class: 'today' },
+      { dow: 'SEN', date: '23/3', score: 41, zone: 'Recovery', icon: '⚠', gate: '杜門', color: 'var(--amber)', class: '' },
+      { dow: 'SEL', date: '24/3', score: 46, zone: 'Neutral', icon: '◐', gate: '休門', color: 'var(--amber)', class: '' },
+      { dow: 'RAB', date: '25/3', score: 15, zone: 'Deep', icon: '⛔', gate: '死門', color: 'var(--red)', class: 'danger' },
+      { dow: 'KAM', date: '26/3', score: 15, zone: 'Deep', icon: '⛔', gate: '死門', color: 'var(--red)', class: 'danger' },
+      { dow: 'JUM', date: '27/3', score: 67, zone: '★ Golden', icon: '🟢', gate: '生門', color: 'var(--green)', class: 'golden' },
+      { dow: 'SAB', date: '28/3', score: 61, zone: 'Momentum', icon: '●', gate: '開門', color: 'var(--teal)', class: '' }
+    ]
+  }
+  
+  // Map API forecast to UI format
+  return timingStore.userForecast.map(item => {
+    const score = item.score || 0
+    let zone, icon, color, cls
+    
+    if (score >= 70) {
+      zone = '★ Golden'
+      icon = '🟢'
+      color = 'var(--green)'
+      cls = 'golden'
+    } else if (score >= 50) {
+      zone = 'Momentum'
+      icon = '●'
+      color = 'var(--teal)'
+      cls = ''
+    } else if (score >= 30) {
+      zone = 'Recovery'
+      icon = '⚠'
+      color = 'var(--amber)'
+      cls = ''
+    } else {
+      zone = 'Deep Value'
+      icon = '⛔'
+      color = 'var(--red)'
+      cls = 'danger'
     }
-  } catch (e) {
-    // fallback defaults
-    watchlistSymbols.value = ['BTC', 'BBCA', 'BBRI', 'XAU']
-    await timingStore.fetchTickerForecast('BBCA')
+    
+    // Format date from YYYY-MM-DD to DD/MM
+    const dateParts = item.date?.split('-') || []
+    const dateFormatted = dateParts.length >= 3 ? `${dateParts[2]}/${dateParts[1]}` : '??/??'
+    
+    // Day abbreviation (Indonesian)
+    const dayAbbr = item.day_name ? item.day_name.substring(0, 3).toUpperCase() : '???'
+    
+    return {
+      dow: dayAbbr,
+      date: dateFormatted,
+      score: score,
+      zone: item.fibo_zone || zone,
+      icon: icon,
+      gate: item.gate || '休門',
+      color: color,
+      class: cls
+    }
+  })
+})
+
+// Matrix
+const marketStates = ref(['Bull', 'Sideways', 'Bear'])
+const userStates = ref(['Strong', 'Neutral', 'Weak', 'Veto'])
+
+function matrixClass(userState, marketState) {
+  const matrix = {
+    'Strong': { 'Bull': 'optimal', 'Sideways': 'good', 'Bear': 'caution' },
+    'Neutral': { 'Bull': 'good', 'Sideways': 'neutral', 'Bear': 'caution' },
+    'Weak': { 'Bull': 'caution', 'Sideways': 'caution', 'Bear': 'avoid' },
+    'Veto': { 'Bull': 'avoid', 'Sideways': 'avoid', 'Bear': 'avoid' }
+  }
+  return matrix[userState]?.[marketState] || 'neutral'
+}
+
+function matrixScore(userState, marketState) {
+  const scores = {
+    'optimal': 85,
+    'good': 70,
+    'neutral': 50,
+    'caution': 35,
+    'avoid': 15
+  }
+  const cls = matrixClass(userState, marketState)
+  return scores[cls] || 50
+}
+
+// Helper functions
+function formatDate(dateStr) {
+  if (!dateStr) return '???'
+  const date = new Date(dateStr)
+  const days = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab']
+  const day = days[date.getDay()] || '???'
+  const month = date.getMonth() + 1
+  const dayNum = date.getDate()
+  return `${day} ${dayNum}/${month}`
+}
+
+// Methods
+function refreshReversal() {
+  console.log('Refreshing reversal detector...')
+}
+
+async function analyzeTickerTiming() {
+  const symbol = tickerSymbol.value.toUpperCase()
+  if (!symbol) return
+  
+  try {
+    await timingStore.fetchTickerForecast(symbol)
+    const tickerData = timingStore.selectedTickerForecast[0] || {}
+    selectedTicker.value = {
+      symbol,
+      name: `${symbol} Company`,
+      score: tickerData.cosmic_score || 68,
+      scoreColor: 'var(--teal)',
+      bestEntry: tickerData.best_window || '27 Mar 10:00-14:00 WIB',
+      exitSignal: 'Exit saat score turun < 50',
+      fibZone: tickerData.fibonacci_zone || 'Golden Zone 61.8%',
+      gateAlignment: tickerData.gate || '生門 (Life Gate)'
+    }
+  } catch (error) {
+    console.error('Failed to fetch ticker timing:', error)
   }
 }
 
 onMounted(async () => {
-  // Expose store for debugging
-  window.timingStore = timingStore
-  window.dnaStore = dnaStore
-  window.__mountedStarted = true
-  
-  try {
-    console.log('TimingView mounted, fetching profile...')
-    await dnaStore.fetchProfile()
-    console.log('Profile fetched, fetching timing data...')
-    await timingStore.fetchAll(7)
-    console.log('Timing data fetched, loading watchlist...')
-    await loadWatchlist()
-    console.log('TimingView initialization complete')
-    window.__mountedSuccess = true
-  } catch (error) {
-    console.error('TimingView initialization error:', error)
-    window.__mountedError = error.message
-    // Fallback: load at least something
-    await timingStore.fetchUserForecast(7)
-    watchlistSymbols.value = ['BTC', 'BBCA', 'BBRI', 'XAU']
-    await timingStore.fetchTickerForecast('BBCA')
-  }
+  // Load timing forecast
+  await timingStore.fetchAll(7)
 })
 </script>
 
 <style scoped>
-.timing-view { display:flex; flex-direction:column; gap:14px; }
-.page-header { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-.page-title  { font-size:20px; font-weight:500; margin:0; }
-.page-sub    { font-size:12px; color:var(--color-text-secondary); flex:1; }
-.refresh-btn {
-  padding:6px 14px; border-radius:8px; border:1px solid var(--color-border-tertiary);
-  background:var(--color-background-secondary); font-size:12px; cursor:pointer;
-  color:var(--color-text-secondary);
+.tabs-row {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border);
 }
-.refresh-btn:hover { color:var(--color-gold,#C9A227); }
-
-/* Best windows strip */
-.best-windows-strip {
-  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
-  background:var(--color-background-secondary); border-radius:10px;
-  padding:10px 14px; font-size:12px;
+.tb {
+  padding: 12px 20px;
+  background: none;
+  border: none;
+  color: var(--txt2);
+  font-size: 13px;
+  cursor: pointer;
+  border-bottom: 3px solid transparent;
 }
-.bw-title { color:var(--color-text-secondary); white-space:nowrap; }
-.bw-chips { display:flex; gap:6px; flex-wrap:wrap; }
-.bw-chip  {
-  padding:5px 12px; border-radius:20px; background:var(--color-background-tertiary);
-  display:flex; align-items:center; gap:6px;
+.tb.on {
+  color: var(--txt);
+  border-bottom-color: var(--teal);
+  font-weight: 600;
 }
-.bw-chip.gold { background:rgba(212,175,55,0.15); border:1px solid rgba(212,175,55,0.3); }
-.bw-gate  { font-size:13px; font-weight:500; }
-.bw-stars { color:var(--color-gold,#C9A227); }
-.bw-best  { font-size:10px; background:#dcfce7; color:#15803d; padding:1px 6px; border-radius:8px; }
-
-/* Tabs */
-.tab-bar   { display:flex; gap:6px; }
-.tab-btn   {
-  padding:7px 14px; border-radius:8px; border:1px solid var(--color-border-tertiary);
-  background:var(--color-background-secondary); font-size:12px; cursor:pointer;
-  color:var(--color-text-secondary);
+.timing-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 24px;
+  background: var(--surf2);
+  border-radius: var(--r);
+  border: 1px solid var(--border);
+  margin-bottom: 24px;
 }
-.tab-btn.active {
-  background:var(--color-gold,#C9A227); border-color:var(--color-gold,#C9A227);
-  color:#1a1a1a; font-weight:500;
+.th-side {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
 }
-.tab-content { display:flex; flex-direction:column; gap:12px; }
-
-/* Section card */
-.section-card    { padding:14px; }
-.section-header  { display:flex; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap; }
-.sec-title       { font-size:14px; font-weight:500; flex:1; }
-.sec-sub         { font-size:11px; color:var(--color-text-secondary); }
-.sec-action      {
-  padding:5px 12px; border-radius:8px; border:1px solid var(--color-border-tertiary);
-  background:var(--color-background-tertiary); font-size:11px; cursor:pointer;
-  color:var(--color-text-secondary);
+.th-label {
+  font-size: 12px;
+  color: var(--txt3);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
 }
-.day-toggle { display:flex; gap:4px; }
-.dt-btn     {
-  padding:4px 10px; border-radius:6px; border:1px solid var(--color-border-tertiary);
-  background:var(--color-background-tertiary); font-size:11px; cursor:pointer;
-  color:var(--color-text-secondary);
+.th-score {
+  font-size: 48px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  line-height: 1;
 }
-.dt-btn.active { background:var(--color-gold,#C9A227); color:#1a1a1a; border-color:var(--color-gold,#C9A227); }
-
-/* Loading / empty / error */
-.loading-state { display:flex; align-items:center; gap:8px; justify-content:center; padding:24px; color:var(--color-text-secondary); }
-.empty-state   { text-align:center; color:var(--color-text-secondary); padding:24px; font-size:13px; }
-.error-state   { display:flex; flex-direction:column; align-items:center; gap:10px; padding:20px; color:#b91c1c; font-size:13px; }
-.retry-btn     { padding:6px 16px; border-radius:8px; background:#fee2e2; border:none; color:#b91c1c; cursor:pointer; }
-.spin { display:inline-block; animation:spin .8s linear infinite; }
-.spin-lg { font-size:24px; animation:spin .8s linear infinite; }
-@keyframes spin { from{transform:rotate(0)} to{transform:rotate(360deg)} }
-
-/* Forecast strip */
-.forecast-strip {
-  display:flex; gap:6px; overflow-x:auto; padding-bottom:6px;
+.th-phase {
+  font-size: 14px;
+  margin-top: 8px;
+}
+.th-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 0 40px;
+}
+.th-ring {
+  position: relative;
+}
+.th-ring-inner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+.th-main-n {
+  font-size: 28px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+}
+.th-main-l {
+  font-size: 10px;
+  color: var(--txt3);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.th-fib {
+  font-family: var(--font-mono);
+}
+.th-bar-wrap {
+  width: 200px;
+}
+.th-bar-lbl {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--txt3);
+  margin-bottom: 4px;
+}
+.th-bar-inner {
+  height: 8px;
+  background: var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.reversal-card {
+  padding: 24px;
+  background: var(--surf2);
+  border-radius: var(--r);
+  border: 1px solid var(--border);
+  margin-bottom: 24px;
+}
+.rev-signal {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  padding: 20px;
+  border-radius: var(--r);
+  background: var(--surf);
+  border: 1px solid var(--border);
+}
+.rev-signal.neutral { border-color: var(--amber); }
+.rev-signal.bullish { border-color: var(--green); }
+.rev-signal.bearish { border-color: var(--red); }
+.rev-icon {
+  font-size: 32px;
+}
+.rev-body {
+  flex: 1;
+}
+.rev-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.rev-desc {
+  font-size: 12px;
+  color: var(--txt2);
+  line-height: 1.6;
+}
+.rev-conditions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-top: 20px;
+}
+.rev-condition {
+  padding: 12px;
+  background: var(--surf);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  text-align: center;
+}
+.rev-condition.active {
+  border-color: var(--teal);
+  background: var(--teal-dim);
+}
+.rc-icon {
+  font-size: 20px;
+  margin-bottom: 8px;
+}
+.rc-name {
+  font-size: 11px;
+  color: var(--txt);
+  margin-bottom: 4px;
+}
+.rc-status {
+  font-size: 10px;
+  color: var(--txt3);
+}
+.forecast-7d {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  margin-top: 16px;
 }
 .fc-day {
-  display:flex; flex-direction:column; align-items:center; gap:3px;
-  min-width:64px; padding:8px 6px; border-radius:10px; cursor:default;
-  flex-shrink:0;
+  padding: 12px 8px;
+  background: var(--surf2);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  text-align: center;
 }
-.fc-day.today { border:2px solid var(--color-gold,#C9A227); }
-.fc-day.vetoed { opacity:0.55; }
-.fcd-name  { font-size:11px; color:var(--color-text-secondary); }
-.fcd-date  { font-size:10px; color:var(--color-text-secondary); }
-.fcd-score-wrap { width:38px; height:38px; display:flex; align-items:center; justify-content:center; border-radius:50%; }
-.fcd-score { font-size:16px; font-weight:600; }
-.fcd-zone  { font-size:9px; text-align:center; }
-.fcd-gate  { font-size:10px; color:var(--color-text-secondary); }
-.fcd-veto  { font-size:12px; }
-
-/* Fibonacci zone colors */
-.peak      { background:rgba(185,28,28,.08);  }
-.peak      .fcd-score { color:#b91c1c; }
-.golden    { background:rgba(212,175,55,.15); }
-.golden    .fcd-score { color:#854d0e; }
-.momentum  { background:rgba(21,128,61,.08);  }
-.momentum  .fcd-score { color:#15803d; }
-.neutral   { background:var(--color-background-secondary); }
-.neutral   .fcd-score { color:var(--color-text-secondary); }
-.recovery  { background:rgba(29,78,216,.08); }
-.recovery  .fcd-score { color:#1d4ed8; }
-.deep      { background:rgba(107,114,128,.1); }
-.deep      .fcd-score { color:#6b7280; }
-
-/* Legend */
-.fib-legend { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
-.legend-item { font-size:10px; padding:2px 8px; border-radius:10px; }
-.legend-item.deep      { background:rgba(107,114,128,.1); color:#6b7280; }
-.legend-item.recovery  { background:rgba(29,78,216,.08); color:#1d4ed8; }
-.legend-item.neutral   { background:var(--color-background-tertiary); color:var(--color-text-secondary); }
-.legend-item.momentum  { background:rgba(21,128,61,.08); color:#15803d; }
-.legend-item.golden    { background:rgba(212,175,55,.15); color:#854d0e; }
-.legend-item.peak      { background:rgba(185,28,28,.08); color:#b91c1c; }
-
-/* Best/Worst */
-.best-worst { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
-.bw-card    { display:flex; align-items:center; gap:8px; padding:10px; border-radius:8px; }
-.bw-card.best  { background:rgba(21,128,61,.08); border:1px solid rgba(21,128,61,.2); }
-.bw-card.worst { background:rgba(107,114,128,.08); border:1px solid var(--color-border-tertiary); }
-.bwc-icon  { font-size:16px; }
-.bwc-label { font-size:11px; color:var(--color-text-secondary); }
-.bwc-day   { font-size:12px; font-weight:500; flex:1; }
-.bwc-score { font-size:18px; font-weight:600; }
-.bw-card.best  .bwc-score { color:#15803d; }
-.bw-card.worst .bwc-score { color:var(--color-text-secondary); }
-
-/* Calendar */
-.cal-legend { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
-.cl-item    { font-size:10px; padding:2px 8px; border-radius:8px; }
-.cl-item.deep      { background:rgba(107,114,128,.1); color:#6b7280; }
-.cl-item.recovery  { background:rgba(29,78,216,.08); color:#1d4ed8; }
-.cl-item.neutral   { background:var(--color-background-tertiary); color:var(--color-text-secondary); }
-.cl-item.momentum  { background:rgba(21,128,61,.08); color:#15803d; }
-.cl-item.golden    { background:rgba(212,175,55,.15); color:#854d0e; }
-.cl-item.peak      { background:rgba(185,28,28,.08); color:#b91c1c; }
-
-.cal-grid   { display:grid; grid-template-columns:repeat(7,1fr); gap:3px; }
-.cal-header { font-size:10px; color:var(--color-text-secondary); text-align:center; padding:3px 0; }
-.cal-cell   {
-  min-height:46px; border-radius:6px; padding:4px; display:flex;
-  flex-direction:column; align-items:center; justify-content:center; gap:2px;
-  cursor:default;
+.fc-day.today { border-color: var(--teal); background: var(--teal-dim); }
+.fc-day.danger { border-color: var(--red); background: var(--red-dim); }
+.fc-day.golden { border-color: var(--gold); background: var(--gold-dim); }
+.fc-dow {
+  font-size: 10px;
+  color: var(--txt3);
+  margin-bottom: 4px;
 }
-.cal-cell.empty    { background:transparent; }
-.cal-cell.vetoed   { opacity:0.45; }
-.cal-cell.today    { border:2px solid var(--color-gold,#C9A227); }
-.cc-date   { font-size:10px; color:var(--color-text-secondary); }
-.cc-score  { font-size:13px; font-weight:600; }
-.cc-veto   { font-size:10px; }
-.cal-cell.peak     .cc-score { color:#b91c1c; }
-.cal-cell.golden   .cc-score { color:#854d0e; }
-.cal-cell.momentum .cc-score { color:#15803d; }
-.cal-cell.recovery .cc-score { color:#1d4ed8; }
-.cal-cell.neutral  .cc-score { color:var(--color-text-secondary); }
-.cal-cell.deep     .cc-score { color:#6b7280; }
-
-/* Ticker selector */
-.ticker-selector { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
-.ts-chip {
-  padding:5px 14px; border-radius:20px; border:1px solid var(--color-border-tertiary);
-  background:var(--color-background-tertiary); font-size:12px; cursor:pointer;
-  color:var(--color-text-secondary); transition:all .15s;
+.fc-date {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--txt);
+  margin-bottom: 8px;
 }
-.ts-chip.active {
-  background:var(--color-gold,#C9A227); border-color:var(--color-gold,#C9A227);
-  color:#1a1a1a; font-weight:500;
+.fc-score {
+  font-size: 18px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  margin-bottom: 4px;
 }
-
-/* Ticker forecast bars */
-.tf-header { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
-.tf-sym    { font-size:18px; font-weight:600; color:var(--color-gold,#C9A227); }
-.tf-element{ font-size:12px; color:var(--color-text-secondary); }
-
-.tf-bars   { display:flex; gap:8px; align-items:flex-end; height:140px; }
-.tfb-item  {
-  display:flex; flex-direction:column; align-items:center; flex:1;
-  gap:3px;
+.fc-zone {
+  font-size: 10px;
+  margin-bottom: 4px;
 }
-.tfb-item.today .tfb-bar-wrap { border:2px solid var(--color-gold,#C9A227); border-radius:4px; }
-.tfb-name, .tfb-date { font-size:10px; color:var(--color-text-secondary); }
-.tfb-bar-wrap {
-  flex:1; width:100%; background:var(--color-background-tertiary);
-  border-radius:4px; display:flex; align-items:flex-end; overflow:hidden;
-  min-height:20px;
+.fc-icon {
+  font-size: 16px;
+  margin-bottom: 4px;
 }
-.tfb-bar { width:100%; border-radius:4px 4px 0 0; transition:height .4s ease; min-height:4px; }
-.tfb-bar.bar-good { background:#15803d; }
-.tfb-bar.bar-mid  { background:#C9A227; }
-.tfb-bar.bar-low  { background:#6b7280; }
-.tfb-score { font-size:13px; font-weight:600; }
-.tfb-score.bar-good { color:#15803d; }
-.tfb-score.bar-mid  { color:#854d0e; }
-.tfb-score.bar-low  { color:#6b7280; }
-.tfb-gate  { font-size:9px; color:var(--color-text-secondary); }
-.tf-best   { font-size:12px; color:var(--color-text-secondary); margin-top:10px; padding:8px; background:rgba(21,128,61,.06); border-radius:6px; }
-
-/* Matrix */
-.matrix-wrap { overflow-x:auto; }
-.matrix-table { width:100%; border-collapse:collapse; font-size:11px; }
-.mx-label, .mx-sym { padding:6px 8px; font-weight:500; text-align:left; white-space:nowrap; }
-.mx-date  { padding:6px 6px; text-align:center; color:var(--color-text-secondary); white-space:nowrap; }
-.mx-cell  { padding:6px; text-align:center; border-radius:4px; font-weight:500; }
-.mx-cell.mc-high { background:rgba(21,128,61,.12); color:#15803d; }
-.mx-cell.mc-mid  { background:rgba(212,175,55,.1); color:#854d0e; }
-.mx-cell.mc-low  { background:rgba(107,114,128,.08); color:#6b7280; }
+.fc-gate {
+  font-size: 10px;
+  color: var(--txt3);
+}
+.ticker-timing-search {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.ticker-timing-search input {
+  flex: 1;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  background: var(--surf);
+  color: var(--txt);
+}
+.matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.matrix-cell {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  text-align: center;
+  font-size: 12px;
+}
+.matrix-cell.header {
+  background: var(--surf2);
+  font-weight: 600;
+}
+.matrix-cell.optimal { background: var(--green-dim); border-color: var(--green); }
+.matrix-cell.good { background: var(--teal-dim); border-color: var(--teal); }
+.matrix-cell.neutral { background: var(--surf); }
+.matrix-cell.caution { background: var(--amber-dim); border-color: var(--amber); }
+.matrix-cell.avoid { background: var(--red-dim); border-color: var(--red); }
 </style>

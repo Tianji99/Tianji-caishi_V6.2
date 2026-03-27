@@ -213,6 +213,9 @@ class EnergyService:
 
         return {
             "consensus_score": consensus_score,
+            "personal_score":  consensus_score,
+            "market_score":    50,
+            "alignment_multiplier": 1.0,
             "signal":          signal,
             "trend":           trend,
             "veto":            veto,

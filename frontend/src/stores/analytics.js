@@ -5,16 +5,30 @@ import { ref, computed } from 'vue'
 import api from '../api'
 
 export const useAnalyticsStore = defineStore('analytics', () => {
-  const analyticsData  = ref(null)
+  const analyticsData  = ref({})
   const historyData    = ref([])
   const isLoading      = ref(false)
   const error          = ref(null)
 
-  const accuracyRate   = computed(() => analyticsData.value?.accuracy_rate ?? null)
-  const totalSignals   = computed(() => analyticsData.value?.total_signals ?? 0)
-  const winRate        = computed(() => analyticsData.value?.win_rate ?? null)
-  const avgScore       = computed(() => analyticsData.value?.avg_score ?? null)
-  const signalHistory  = computed(() => historyData.value ?? [])
+  const accuracyRate   = computed(() => {
+    const val = analyticsData.value?.accuracy_rate
+    return val != null ? val : null
+  })
+  const totalSignals   = computed(() => {
+    const val = analyticsData.value?.total_signals
+    return val != null ? val : 0
+  })
+  const winRate        = computed(() => {
+    const val = analyticsData.value?.win_rate
+    return val != null ? val : null
+  })
+  const avgScore       = computed(() => {
+    const val = analyticsData.value?.avg_score
+    return val != null ? val : null
+  })
+  const signalHistory  = computed(() => {
+    return Array.isArray(historyData.value) ? historyData.value : []
+  })
 
   async function fetchAnalytics() {
     isLoading.value = true

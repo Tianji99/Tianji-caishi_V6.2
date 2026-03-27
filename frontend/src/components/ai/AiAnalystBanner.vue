@@ -7,7 +7,7 @@
           <div class="ai-dot" :class="{ pulse: isLoading }" />
         </div>
         <div class="ai-identity">
-          <span class="ai-name">Pak Tian</span>
+          <span class="ai-name">Suhu Tian</span>
           <span class="ai-role">AI Analyst Metafisika</span>
         </div>
       </div>
@@ -43,7 +43,7 @@
     <!-- Empty: trigger load -->
     <div v-else class="ai-empty">
       <button class="btn btn-ai" @click="refresh">
-        🧙 Minta Analisa Pak Tian
+        🧙 Minta Analisa Suhu Tian
       </button>
     </div>
 

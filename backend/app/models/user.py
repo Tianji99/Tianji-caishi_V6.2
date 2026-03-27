@@ -70,6 +70,7 @@ class Profile(Base):
     day_master       = Column(String(5), nullable=True)       # stem character
     day_master_element = Column(String(20), nullable=True)
     zodiac           = Column(String(20), nullable=True)
+    notes            = Column(Text, nullable=True)           # JSON storage for watchlist, preferences
 
     # Subscription info
     subscription_tier   = Column(String(20), default="free")

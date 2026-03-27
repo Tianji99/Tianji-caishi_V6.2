@@ -9,7 +9,7 @@
           天機財市
         </h1>
         <p class="auth-sub">
-          TianJi CaiShi v6.3
+          TianJi CaiShi v7.0
         </p>
       </div>
 

@@ -22,7 +22,8 @@ _market = MarketCosmicEngine()
 def _get_all_ticker_symbols() -> List[str]:
     """Return list of all supported ticker symbols."""
     from ..engines.market_cosmic_engine import ALL_TICKERS
-    return list(ALL_TICKERS.keys())
+    # ALL_TICKERS is a list of dicts, extract symbol from each dict
+    return [item["symbol"] for item in ALL_TICKERS]
 
 
 @router.get("/live")

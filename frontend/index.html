@@ -1,13 +1,44 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="TianJi CaiShi — Chinese Metaphysics Financial Oracle" />
     <title>天機財市 TianJi CaiShi</title>
+    <!-- Fonts for TianJi Design System -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Noto+Serif+SC:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   </head>
   <body>
     <div id="app"></div>
+    <script>
+      // Auto-login for development environment
+      (function() {
+        const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+        const hasToken = localStorage.getItem('access_token');
+        const isLoginPage = window.location.pathname === '/login';
+        
+        if (isLocalhost && !hasToken && !isLoginPage) {
+          console.log('Development: setting test user token (test@example.com)');
+          localStorage.setItem('access_token', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyOWUzZGVhMC01YTg5LTRiZDAtYjM4NS02MDcyMDIyNzhhYWEiLCJyb2xlIjoiZnJlZSIsImV4cCI6MTc3NDY3MTYzOSwiaWF0IjoxNzc0NTg1MjM5fQ.4c3g2f6IFJviMO8Ykr5h5oRSrZ_PZn1DEQG7XDRlBrM');
+          localStorage.setItem('user', JSON.stringify({
+            id: '29e3dea0-5a89-4bd0-b385-607202278aaa',
+            email: 'test@example.com',
+            username: 'testuser',
+            full_name: 'Test User',
+            role: 'free',
+            is_active: true,
+            is_verified: false,
+            created_at: '2026-03-24T06:49:01.837642'
+          }));
+          // If we're on login page, redirect to oracle
+          if (isLoginPage) {
+            window.location.href = '/oracle';
+          }
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

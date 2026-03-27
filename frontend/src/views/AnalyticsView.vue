@@ -1,9 +1,21 @@
 <template>
-  <div class="analytics-view fade-in">
-    <h2 class="page-title">
-      📈 Analitik
-    </h2>
-    <div class="stats-grid">
+  <div>
+    <LoadingSpinner v-if="analyticsStore.isLoading" message="Memuat data analitik..." size="medium" />
+    <div v-else class="analytics-view fade-in">
+      <!-- Error display -->
+      <div v-if="analyticsStore.error" class="card" style="background: var(--red-dim); color: var(--red); padding: 12px; margin-bottom: 16px; border-radius: 8px; font-size: 12px;">
+        <strong>Error:</strong> {{ analyticsStore.error }}
+      </div>
+      <!-- DEBUG (development only) -->
+      <div v-if="true" class="card" style="background: #f0f0f0; color: #333; padding: 12px; margin-bottom: 16px; font-size: 10px; font-family: monospace;">
+        <div><strong>analyticsData:</strong> {{ JSON.stringify(analyticsStore.analyticsData, null, 2) }}</div>
+        <div><strong>historyData:</strong> {{ JSON.stringify(analyticsStore.historyData, null, 2) }}</div>
+        <div><strong>isLoading:</strong> {{ analyticsStore.isLoading }}</div>
+      </div>
+      <h2 class="page-title">
+        📈 Analitik
+      </h2>
+      <div class="stats-grid">
       <div
         v-for="s in stats"
         :key="s.label"
@@ -50,11 +62,14 @@
       </div>
     </div>
   </div>
+  </div>
 </template>
 <script setup>
 import { computed, onMounted } from 'vue'
 import { useAnalyticsStore } from '@/stores/analytics.js'
 import ActionBadge from '@/components/ui/ActionBadge.vue'
+import ErrorBoundary from '@/components/ui/ErrorBoundary.vue'
+import LoadingSpinner from '@/components/ui/LoadingSpinner.vue'
 const analyticsStore = useAnalyticsStore()
 const stats = computed(() => [
   { label:'Total Sinyal',  value: analyticsStore.totalSignals, color:'var(--color-text)' },
@@ -63,8 +78,9 @@ const stats = computed(() => [
   { label:'Akurasi',       value: analyticsStore.accuracyRate ? analyticsStore.accuracyRate+'%' : null, color:'var(--color-blue)' },
 ])
 function signalTier(s) {
-  if (s?.includes('BUY')) return 'bull'
-  if (s?.includes('SELL')) return 'bear'
+  if (!s) return 'neutral'
+  if (typeof s === 'string' && s.includes('BUY')) return 'bull'
+  if (typeof s === 'string' && s.includes('SELL')) return 'bear'
   return 'neutral'
 }
 onMounted(() => {

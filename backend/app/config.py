@@ -30,12 +30,18 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 jam
 
     # ── API ───────────────────────────────────────────────
-    ALLOWED_ORIGINS: str = "http://localhost:5173,http://localhost:80"
+    ALLOWED_ORIGINS: str = "http://localhost:5173,http://localhost:80,http://localhost:7000,http://43.157.224.44"
     API_PREFIX: str = "/api/v1"
+    
+    # ── V7 External API Keys ──────────────────────────────
+    COINGECKO_API_KEY: str = ""
+    TWELVEDATA_API_KEY: str = ""
+    SECTORS_API_KEY: str = ""
+    DATASECTORS_API_KEY: str = ""
 
     # ── App ───────────────────────────────────────────────
     APP_NAME: str = "TianJi CaiShi"
-    APP_VERSION: str = "6.3.1"  # FIX: update dari 6.1.0
+    APP_VERSION: str = "7.0.0"  # V7 Upgrade
     DEBUG: bool = False
 
     # ── Email (opsional) ──────────────────────────────────

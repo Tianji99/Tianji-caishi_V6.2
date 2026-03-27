@@ -97,6 +97,7 @@ export const useEducationStore = defineStore('education', () => {
   }
 
   function isPanelExpanded(panelId) {
+    if (!panelId) return false
     return expandedPanels.value.includes(panelId)
   }
 
