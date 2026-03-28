@@ -22,6 +22,7 @@ from .routers  import ticker_profile   # V7: Ticker Profiler router
 from .routers  import screener        # V7: Multi‑Bagger Screener router
 from .routers  import dna             # V7: DNA (Metafisika Profile) router
 from .routers  import daily           # V7.1: Daily cosmic router
+from .routers  import metaphysics     # V7: Comprehensive metaphysics engine
 
 # ── Logging ──────────────────────────────────────────────────────
 logging.basicConfig(
@@ -33,8 +34,8 @@ logger = logging.getLogger(__name__)
 # ── FastAPI App ───────────────────────────────────────────────────
 app = FastAPI(
     title=settings.APP_NAME,
-    version="7.0.0",   # V7 Upgrade
-    description="Chinese Metaphysics Financial Oracle — 天機財市 v7.0.0",
+    version=settings.APP_VERSION,   # V7 Upgrade
+    description=f"Chinese Metaphysics Financial Oracle — 天機財市 v{settings.APP_VERSION}",
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
@@ -76,7 +77,7 @@ async def generic_exception_handler(request: Request, exc: Exception):
 # ── Startup ───────────────────────────────────────────────────────
 @app.on_event("startup")
 async def startup_event():
-    logger.info(f"Starting TianJi CaiShi v7.0.0")
+    logger.info(f"Starting {settings.APP_NAME} v{settings.APP_VERSION}")
     try:
         init_db()
         logger.info("Database initialized")
@@ -88,10 +89,10 @@ async def startup_event():
 def health_check():
     return {
         "status":   "healthy",
-        "version":  "7.0.0",
+        "version":  settings.APP_VERSION,
         "app":      "TianJi CaiShi",
-        "fixes":    ["bazi_engine_v2", "market_prices_live", "timing_forecast_router",
-                     "pillar_explanations", "watchlist_useful_god", "notifications_system", "market_data_v2"],
+        "fixes":    ["bazi_engine_v2", "market_cosmic_real", "king_wen_64_unique",
+                     "fibonacci_deterministic", "liu_yao_void_dynamic", "energy_score_fix"],
     }
 
 @app.get("/api/ping", tags=["health"])
@@ -120,6 +121,7 @@ app.include_router(ticker_profile.router,    prefix=PREFIX)   # V7: Ticker Profi
 app.include_router(screener.router,          prefix=PREFIX)   # V7: Multi‑Bagger Screener router
 app.include_router(dna.router,               prefix=PREFIX)   # V7: DNA (Metafisika Profile) router
 app.include_router(daily.router,             prefix=PREFIX)   # V7.1: Daily cosmic router
+app.include_router(metaphysics.router,       prefix=PREFIX)   # V7: Comprehensive metaphysics engine
 
 # Compatibility endpoint for frontend calling /ai/analyze
 from fastapi import Depends

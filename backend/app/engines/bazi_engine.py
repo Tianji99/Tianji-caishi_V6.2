@@ -241,33 +241,45 @@ class BaZiEngine:
         return STEMS[idx % 10], BRANCHES[idx % 12]
 
     def _get_month_pillar(self, month: int, day: int, year: int, year_stem: str) -> Tuple[str, str]:
-        # ✅ KODE BENAR — GANTI DENGAN INI (BUG-08)
-        # Month Pillar harus memperhitungkan solar term boundary
-        # Bulan Ba Zi berganti pada tanggal 4-8 tiap bulan matahari, BUKAN tanggal 1
-        
-        # Import untuk perhitungan solar term
-        from ..utils.lunar_accurate import get_solar_term_date
-        
-        # Tabel solar term untuk setiap bulan (approximate day)
-        # Jan:小寒(5-6), Feb:立春(4-5), Mar:驚蟄(5-6), Apr:清明(4-5)
-        # May:立夏(5-6), Jun:芒種(5-6), Jul:小暑(7-8), Aug:立秋(7-8)
-        # Sep:白露(7-8), Oct:寒露(8-9), Nov:立冬(7-8), Dec:大雪(7-8)
-        
-        # Untuk implementasi v1: gunakan tanggal 6 sebagai cutoff
-        # Jika day < 6, maka gunakan bulan sebelumnya (dengan adjustment tahun)
+        """
+        Hitung bulan Ba Zi berdasarkan solar term boundary yang akurat.
+        Menggunakan get_solar_term_date() dari lunar_accurate.py.
+        Solar terms yang relevan per bulan Gregorian:
+        Feb→寅: 立春 | Mar→卯: 驚蟄 | Apr→辰: 清明
+        May→巳: 立夏 | Jun→午: 芒種 | Jul→未: 小暑
+        Aug→申: 立秋 | Sep→酉: 白露 | Oct→戌: 寒露
+        Nov→亥: 立冬 | Dec→子: 大雪 | Jan→丑: 小寒
+        """
+        # Solar term yang menandai AWAL setiap bulan Ba Zi
+        MONTH_START_TERMS = {
+            2: '立春', 3: '驚蟄', 4: '清明', 5: '立夏',
+            6: '芒種', 7: '小暑', 8: '立秋', 9: '白露',
+            10: '寒露', 11: '立冬', 12: '大雪', 1: '小寒',
+        }
         ba_zi_month = month
         ba_zi_year = year
         
-        if day < 6:
-            # Mungkin bulan Ba Zi sebelumnya
-            ba_zi_month -= 1
-            if ba_zi_month == 0:
-                ba_zi_month = 12
-                ba_zi_year -= 1
+        try:
+            from ..utils.lunar_accurate import get_solar_term_date
+            term_name = MONTH_START_TERMS.get(month)
+            if term_name:
+                term_date = get_solar_term_date(year, term_name)
+                # Jika hari lahir SEBELUM solar term bulan ini,
+                # berarti masih dalam bulan Ba Zi sebelumnya
+                if day < term_date.day:
+                    ba_zi_month = month - 1
+                    if ba_zi_month == 0:
+                        ba_zi_month = 12
+                        ba_zi_year = year - 1
+        except Exception:
+            # Fallback: gunakan cutoff hari ke-6 jika solar term gagal
+            if day < 6:
+                ba_zi_month = month - 1
+                if ba_zi_month == 0:
+                    ba_zi_month = 12
+                    ba_zi_year = year - 1
         
         # Map Gregorian month to Ba Zi month index (寅=0 di Feb)
-        # Jan=丑(11), Feb=寅(0), Mar=卯(1), Apr=辰(2), May=巳(3), Jun=午(4)
-        # Jul=未(5), Aug=申(6), Sep=酉(7), Oct=戌(8), Nov=亥(9), Dec=子(10)
         month_map = {1:11, 2:0, 3:1, 4:2, 5:3, 6:4, 7:5, 8:6, 9:7, 10:8, 11:9, 12:10}
         m_idx = month_map.get(ba_zi_month, 0)
         
@@ -278,6 +290,7 @@ class BaZiEngine:
         month_branch = BRANCHES[(2 + m_idx) % 12]
         
         return month_stem, month_branch
+
 
     def _get_day_pillar(self, year: int, month: int, day: int) -> Tuple[str, str]:
         jdn = self._gregorian_to_jdn(year, month, day)

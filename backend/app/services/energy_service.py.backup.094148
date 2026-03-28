@@ -1,0 +1,478 @@
+# backend/app/services/energy_service.py
+# FIX v6.3.1 — Audit Fix:
+#   1. Switch BaZi dari engine v1 → v2 (hidden stems, weighted distribution)
+#   2. Tambah pillar_explanations ke response → Ba Zi card di Oracle bisa tampil penjelasan
+#   3. Unifikasi useful_god: SELALU baca dari hasil kalkulasi engine (bukan profile DB)
+#      karena v1 vs v2 memberikan hasil berbeda
+#   4. Tambah fibo_zone ke response
+
+from datetime import datetime, time
+from typing import Dict, Optional, Any
+import logging
+
+# FIX: Gunakan v2 (hidden stems) bukan v1
+from ..engines.bazi_engine_v2   import BaZiEngineV2, STEM_ELEMENTS, BRANCH_ELEMENTS, BRANCH_ANIMALS
+from ..engines.qimen_engine     import QiMenEngine
+from ..engines.ziwei_engine     import ZiWeiEngine
+from ..engines.fengshui_engine  import FengShuiEngine
+from ..engines.liuyao_engine    import LiuYaoEngine
+from ..engines.almanac_engine   import AlmanacEngine
+
+logger = logging.getLogger(__name__)
+
+ENGINE_WEIGHTS = {
+    "bazi":     0.35,
+    "ziwei":    0.25,
+    "qimen":    0.20,
+    "fengshui": 0.10,
+    "liuyao":   0.10,
+}
+
+# Fibonacci zone definitions
+FIBO_ZONES = [
+    (78.6, 100,  "Peak Zone",        "Energi sangat tinggi. Waspada reversal, ambil profit bertahap."),
+    (61.8, 78.6, "Golden Zone 🌟",   "Zona emas. Energi kuat & terkonfirmasi. Entry terbaik."),
+    (50.0, 61.8, "Momentum Building","Energi di atas median. Momentum positif, scale in on dip."),
+    (38.2, 50.0, "Neutral Zone",     "Energi netral. Wait and see, tahan posisi."),
+    (23.6, 38.2, "Recovery Zone",    "Energi mulai pulih. Accumulate selektif dengan konfirmasi."),
+    (0.0,  23.6, "Deep Value Zone",  "Energi sangat lemah. Akumulasi jangka panjang jika fundamental kuat."),
+]
+
+# Penjelasan metafisika per pilar
+PILLAR_TRADING_MEANING = {
+    "year":  {
+        "label": "年柱 Pilar Tahun",
+        "meaning": "Energi lingkungan awal & keturunan. Mencerminkan kondisi pasar makro dan siklus jangka panjang.",
+        "trading_role": "Macro background",
+    },
+    "month": {
+        "label": "月柱 Pilar Bulan",
+        "meaning": "Energi profesional & industri. Menentukan sektor yang paling sesuai untuk trading.",
+        "trading_role": "Sector alignment",
+    },
+    "day":   {
+        "label": "日柱 Pilar Hari (Day Master)",
+        "meaning": "Kepribadian trading inti — cara pengambilan keputusan, toleransi risiko, gaya eksekusi.",
+        "trading_role": "Trading DNA",
+    },
+    "hour":  {
+        "label": "時柱 Pilar Jam",
+        "meaning": "Gaya eksekusi, kekayaan, dan aset. Menentukan timeframe dan instrumen yang paling resonan.",
+        "trading_role": "Asset & timing",
+    },
+}
+
+ELEMENT_TRADING_STYLE = {
+    "Wood":  "Growth investor — visi jangka panjang, sabar akumulasi, hold saat tren naik.",
+    "Fire":  "Momentum trader — breakout hunter, impulsif, perlu disiplin stop loss ketat.",
+    "Earth": "Value investor — contrarian, beli saat fear, anti-FOMO, sabar tunggu reversal.",
+    "Metal": "Scalper/precision — eksekusi cepat, tegas, cut loss tanpa ragu.",
+    "Water": "Swing trader — fleksibel, adaptif, baca tren besar, sabar tunggu entry.",
+}
+
+DM_ARCHETYPE = {
+    "甲": "Wood Yang — 🌳 Visioner Kuat. Pemimpin pasar, fokus sektor pertumbuhan.",
+    "乙": "Wood Yin  — 🌿 Fleksibel. Adaptif, trading dengan intuisi dan riset.",
+    "丙": "Fire Yang — ☀️ Momentum Leader. Energetik, ikut tren besar.",
+    "丁": "Fire Yin  — 🕯 Detail Trader. Sabar, teliti, momentum jangka pendek.",
+    "戊": "Earth Yang — 🏔 Value Fortress. Stabil, contrarian, beli saat panic.",
+    "己": "Earth Yin  — 🌾 Harvest Patient. Akumulasi bertahap, exit saat euforia.",
+    "庚": "Metal Yang — ⚔️ Decisive Scalper. Cepat, tegas, stop loss tanpa kompromi.",
+    "辛": "Metal Yin  — 💎 Precision Value. Selektif, hanya entry saat setup sempurna.",
+    "壬": "Water Yang — 🌊 Macro Swing. Baca siklus besar, swing 4H-Daily.",
+    "癸": "Water Yin  — 💧 Quiet Flow. Intuitif, ikuti arus, hindari melawan tren.",
+}
+
+USEFUL_GOD_ASSETS = {
+    "Wood":  ["NVDA", "TLKM", "GOTO", "TSLA", "META"],
+    "Fire":  ["PGAS", "ANTM", "ENRG", "ETH", "ICBP"],
+    "Earth": ["BSDE", "CTRA", "ASII", "ANTM", "PTBA"],
+    "Metal": ["XAU", "XAG", "BTC", "BBRI", "BMRI"],
+    "Water": ["BBCA", "ETH", "SOL", "USDIDR", "SBN"],
+}
+
+
+class EnergyService:
+    def __init__(self):
+        self.bazi      = BaZiEngineV2()   # FIX: v2 bukan v1
+        self.qimen     = QiMenEngine()
+        self.ziwei     = ZiWeiEngine()
+        self.fengshui  = FengShuiEngine()
+        self.liuyao    = LiuYaoEngine()
+        self.almanac   = AlmanacEngine()
+
+    def calculate_full_energy(self, profile: Any, current_dt: Optional[datetime] = None) -> Dict:
+        if current_dt is None:
+            current_dt = datetime.now()
+
+        try:
+            birth_dt  = self._parse_birth_datetime(profile)
+            birth_time = birth_dt.time()
+            gender    = getattr(profile, 'gender', 'male') or 'male'
+            longitude = getattr(profile, 'longitude', 107.0) or 107.0
+            tz_offset = getattr(profile, 'timezone_offset', 7.0) or 7.0
+        except Exception as e:
+            logger.warning(f"Profile parse error: {e}")
+            birth_dt   = datetime(1990, 1, 1, 12, 0)
+            birth_time = time(12, 0)
+            gender     = 'male'
+            longitude  = 107.0
+            tz_offset  = 7.0
+
+        # ── 1. Ba Zi (v2) ──────────────────────────────────────────
+        bazi_chart = {}
+        bazi_score = 50
+        try:
+            bazi_chart = self.bazi.calculate_chart(
+                birth_dt, birth_time,
+                getattr(profile, 'birth_place', 'Jakarta') or 'Jakarta',
+                gender, longitude, tz_offset
+            )
+            bazi_score = self.bazi.calculate_energy_score(bazi_chart, current_dt)
+            # Tambah pillar explanations untuk UI
+            bazi_chart["pillar_explanations"] = self._build_pillar_explanations(bazi_chart)
+            bazi_chart["trading_archetype"]   = DM_ARCHETYPE.get(
+                bazi_chart.get("day_master", ""), "Trading DNA belum dapat ditentukan")
+        except Exception as e:
+            logger.error(f"BaZi v2 error: {e}", exc_info=True)
+
+        # ── 2. Zi Wei ──────────────────────────────────────────────
+        ziwei_chart = {}
+        ziwei_score = 50
+        try:
+            ziwei_chart = self.ziwei.calculate_chart(birth_dt, birth_time, gender, current_dt)
+            ziwei_score = self.ziwei.calculate_energy_score(ziwei_chart)
+        except Exception as e:
+            logger.error(f"ZiWei error: {e}")
+
+        # ── 3. Qi Men ──────────────────────────────────────────────
+        qimen_chart = {}
+        qimen_score = 50
+        try:
+            qimen_chart = self.qimen.calculate_chart(current_dt, current_dt.time())
+            qimen_score = self.qimen.calculate_energy_score(qimen_chart, profile)
+        except Exception as e:
+            logger.error(f"QiMen error: {e}")
+
+        # ── 4. Feng Shui ───────────────────────────────────────────
+        fengshui_chart = {}
+        fengshui_score = 50
+        try:
+            kua = bazi_chart.get("kua_number") if bazi_chart else None
+            if kua is None:
+                kua = self.fengshui_kua_fallback(birth_dt, gender)
+            fengshui_chart = self.fengshui.calculate_chart(kua, current_dt)
+            fengshui_score = self.fengshui.calculate_energy_score(fengshui_chart, profile)
+        except Exception as e:
+            logger.error(f"FengShui error: {e}")
+
+        # ── 5. Liu Yao ─────────────────────────────────────────────
+        liuyao_chart = {}
+        liuyao_score = 50
+        try:
+            liuyao_chart = self.liuyao.cast_hexagram(current_dt, current_dt.time())
+            liuyao_score = self.liuyao.calculate_energy_score(liuyao_chart)
+        except Exception as e:
+            logger.error(f"LiuYao error: {e}")
+
+        # ── 6. Almanac ─────────────────────────────────────────────
+        almanac_chart    = {}
+        almanac_modifier = 0
+        try:
+            almanac_chart    = self.almanac.calculate_chart(current_dt)
+            day_branch_birth = bazi_chart.get("pillars", {}).get("day", {}).get("branch")
+            almanac_modifier = self.almanac.calculate_modifier(almanac_chart, day_branch_birth)
+        except Exception as e:
+            logger.error(f"Almanac error: {e}")
+
+        # ── Weighted Consensus ─────────────────────────────────────
+        raw = (
+            bazi_score     * ENGINE_WEIGHTS["bazi"]     +
+            ziwei_score    * ENGINE_WEIGHTS["ziwei"]    +
+            qimen_score    * ENGINE_WEIGHTS["qimen"]    +
+            fengshui_score * ENGINE_WEIGHTS["fengshui"] +
+            liuyao_score   * ENGINE_WEIGHTS["liuyao"]
+        )
+        consensus_score = max(0, min(100, round(raw + almanac_modifier)))
+
+        # ── Veto ───────────────────────────────────────────────────
+        veto = self._check_veto(almanac_chart, bazi_chart, qimen_chart)
+        if veto["is_vetoed"]:
+            consensus_score = min(consensus_score, 15)
+
+        # ── Trend ──────────────────────────────────────────────────
+        trend = self._calculate_trend(profile, current_dt)
+
+        # ── Asset Alignment ────────────────────────────────────────
+        from .signal_service import SignalService
+        sig_svc = SignalService()
+        # FIX: Selalu ambil useful_god dari hasil kalkulasi engine (bukan DB)
+        useful_god  = bazi_chart.get("useful_god", "Metal")
+        asset_align = sig_svc.get_asset_alignment(useful_god, qimen_chart, almanac_chart)
+        signal      = sig_svc.score_to_signal(consensus_score, veto)
+
+        # ── Fibonacci Zone ─────────────────────────────────────────
+        fibo_zone = self._get_fibo_zone(consensus_score)
+
+        return {
+            "consensus_score":  consensus_score,
+            "signal":           signal,
+            "trend":            trend,
+            "veto":             veto,
+            "asset_alignment":  asset_align,
+            "fibonacci_zone":   fibo_zone,
+            "engines": {
+                "bazi":     {"score": bazi_score,     "weight": "35%", "chart": bazi_chart},
+                "ziwei":    {"score": ziwei_score,    "weight": "25%", "chart": ziwei_chart},
+                "qimen":    {"score": qimen_score,    "weight": "20%", "chart": qimen_chart},
+                "fengshui": {"score": fengshui_score, "weight": "10%", "chart": fengshui_chart},
+                "liuyao":   {"score": liuyao_score,   "weight": "10%", "chart": liuyao_chart},
+            },
+            "almanac": {
+                "chart":    almanac_chart,
+                "modifier": almanac_modifier,
+            },
+            "metadata": {
+                "calculated_at":  current_dt.isoformat(),
+                "birth_date":     birth_dt.date().isoformat(),
+                "useful_god":     useful_god,
+                "day_master":     bazi_chart.get("day_master"),
+                "day_master_element": bazi_chart.get("day_master_element"),
+                "engine_version": "v2",
+            }
+        }
+
+    # ── Pillar Explanations ────────────────────────────────────────
+    def _build_pillar_explanations(self, chart: Dict) -> Dict:
+        """Buat penjelasan tekstual untuk setiap pilar Ba Zi — untuk UI Oracle."""
+        explanations = {}
+        pillars = chart.get("pillars", {})
+        day_master = chart.get("day_master", "")
+        useful_god = chart.get("useful_god", "Metal")
+        dm_elem    = chart.get("day_master_element", "Metal")
+        dm_strength = chart.get("day_master_strength", "balanced")
+
+        for pname, pdata in pillars.items():
+            if not pdata:
+                continue
+            stem    = pdata.get("stem", "")
+            branch  = pdata.get("branch", "")
+            element = pdata.get("element", "")
+            polarity = pdata.get("polarity", "")
+            animal   = BRANCH_ANIMALS.get(branch, "")
+            hidden   = pdata.get("hidden_stems", [])
+
+            meta = PILLAR_TRADING_MEANING.get(pname, {})
+
+            # Hidden stems summary
+            hidden_desc = ""
+            if hidden:
+                h_names = [f"{s}({STEM_ELEMENTS.get(s,'?')})" for s, _ in hidden]
+                hidden_desc = f"Tersembunyi: {', '.join(h_names)}"
+
+            explanations[pname] = {
+                "label":        meta.get("label", pname),
+                "pillar_text":  f"{stem}{branch}",
+                "stem":         stem,
+                "branch":       branch,
+                "element":      element,
+                "polarity":     polarity,
+                "animal":       animal,
+                "hidden_stems_desc": hidden_desc,
+                "trading_role": meta.get("trading_role", ""),
+                "meaning":      meta.get("meaning", ""),
+                "energy_note":  self._pillar_energy_note(element, useful_god, pname),
+            }
+
+        # Day Master khusus
+        explanations["day_master_summary"] = {
+            "stem":       day_master,
+            "element":    dm_elem,
+            "strength":   dm_strength,
+            "archetype":  DM_ARCHETYPE.get(day_master, ""),
+            "style":      ELEMENT_TRADING_STYLE.get(dm_elem, ""),
+            "useful_god": useful_god,
+            "recommended_assets": USEFUL_GOD_ASSETS.get(useful_god, []),
+            "useful_god_note": (
+                f"Useful God Anda adalah {useful_god}. "
+                f"Fokus pada aset dan sektor yang berelemen {useful_god} "
+                f"untuk memaksimalkan resonansi energi."
+            ),
+            "luck_pillar_note": self._luck_pillar_note(chart),
+        }
+
+        return explanations
+
+    def _pillar_energy_note(self, element: str, useful_god: str, pillar: str) -> str:
+        PRODUCES = {"Wood":"Fire","Fire":"Earth","Earth":"Metal","Metal":"Water","Water":"Wood"}
+        CONTROLS = {"Wood":"Earth","Earth":"Water","Water":"Fire","Fire":"Metal","Metal":"Wood"}
+
+        if element == useful_god:
+            return f"✅ Elemen {element} sama dengan Useful God — mendukung energi Anda"
+        elif PRODUCES.get(element) == useful_god:
+            return f"🔷 Elemen {element} menghasilkan Useful God ({useful_god}) — boost tidak langsung"
+        elif CONTROLS.get(element) == useful_god:
+            return f"⚠️ Elemen {element} mengontrol Useful God ({useful_god}) — tekanan energi"
+        elif CONTROLS.get(useful_god) == element:
+            return f"🔸 Useful God ({useful_god}) mengontrol elemen ini — penggunaan energi"
+        return f"➖ Elemen {element} — netral terhadap Useful God"
+
+    def _luck_pillar_note(self, chart: Dict) -> str:
+        lp = chart.get("luck_pillars", {})
+        stem   = lp.get("active_stem", "")
+        branch = lp.get("active_branch", "")
+        elem   = lp.get("active_element", "")
+        age    = lp.get("age_range", "")
+        ug     = chart.get("useful_god", "Metal")
+        if not stem:
+            return ""
+        PRODUCES = {"Wood":"Fire","Fire":"Earth","Earth":"Metal","Metal":"Water","Water":"Wood"}
+        if elem == ug:
+            quality = "🌟 Excellent — Da Yun selaras dengan Useful God"
+        elif PRODUCES.get(elem) == ug:
+            quality = "✅ Baik — Da Yun mendukung Useful God"
+        else:
+            quality = "⚠️ Challenging — Da Yun kurang mendukung"
+        return f"Da Yun aktif {stem}{branch} ({elem}), usia {age}. {quality}"
+
+    # ── Fibonacci zone ─────────────────────────────────────────────
+    def _get_fibo_zone(self, score: int) -> Dict:
+        for lo, hi, name, desc in FIBO_ZONES:
+            if lo <= score <= hi:
+                return {"zone": name, "description": desc, "score": score,
+                        "lower": lo, "upper": hi}
+        return {"zone": "Neutral Zone", "description": "Energi netral.",
+                "score": score, "lower": 38.2, "upper": 50.0}
+
+    # ── Veto ───────────────────────────────────────────────────────
+    def _check_veto(self, almanac: Dict, bazi: Dict, qimen: Dict) -> Dict:
+        reasons = []
+        if almanac.get("is_break_day"):
+            reasons.append("破日 (Break Day) — all trades vetoed")
+        if almanac.get("is_danger_day"):
+            reasons.append("危日 (Danger Day) — extreme caution")
+        if bazi and "空亡" in bazi.get("shen_sha", []):
+            reasons.append("空亡 (Void) in Ba Zi — no new positions")
+        if qimen and qimen.get("gate") == "死門":
+            reasons.append("死門 (Death Gate) in Qi Men — do not trade")
+        return {"is_vetoed": len(reasons) > 0, "reasons": reasons}
+
+    # ── Trend 3-day ────────────────────────────────────────────────
+    def _calculate_trend(self, profile: Any, current_dt: datetime) -> str:
+        try:
+            birth_dt = self._parse_birth_datetime(profile)
+            gender   = getattr(profile, 'gender', 'male') or 'male'
+            longitude = getattr(profile, 'longitude', 107.0) or 107.0
+            tz_offset = getattr(profile, 'timezone_offset', 7.0) or 7.0
+            chart = self.bazi.calculate_chart(birth_dt, time(12,0), "", gender, longitude, tz_offset)
+
+            scores = []
+            for delta in range(1, 4):
+                from datetime import timedelta
+                fd = current_dt + timedelta(days=delta)
+                scores.append(self.bazi.calculate_energy_score(chart, fd))
+
+            today = self.bazi.calculate_energy_score(chart, current_dt)
+            avg_f = sum(scores) / len(scores) if scores else today
+
+            if avg_f > today + 8:   return "Rising ↑"
+            if avg_f < today - 8:   return "Declining ↓"
+            return "Stable →"
+        except Exception:
+            return "Stable →"
+
+    # ── Forecast 7-30 hari ────────────────────────────────────────
+    def calculate_forecast(self, profile: Any, days: int = 7) -> list:
+        """Hitung forecast energi user untuk N hari ke depan."""
+        from datetime import timedelta
+        results = []
+        now = datetime.now()
+        try:
+            birth_dt  = self._parse_birth_datetime(profile)
+            gender    = getattr(profile, 'gender', 'male') or 'male'
+            longitude = getattr(profile, 'longitude', 107.0) or 107.0
+            tz_offset = getattr(profile, 'timezone_offset', 7.0) or 7.0
+            chart = self.bazi.calculate_chart(birth_dt, time(12,0), "", gender, longitude, tz_offset)
+            useful_god = chart.get("useful_god", "Metal")
+
+            for d in range(days):
+                target = now + timedelta(days=d)
+                try:
+                    alm_chart = self.almanac.calculate_chart(target)
+                    qm_chart  = self.qimen.calculate_chart(target, target.time())
+                    bazi_s    = self.bazi.calculate_energy_score(chart, target)
+                    alm_mod   = self.almanac.calculate_modifier(alm_chart,
+                                    chart.get("pillars",{}).get("day",{}).get("branch"))
+                    qm_score  = self.qimen.calculate_energy_score(qm_chart)
+                    day_score = int(bazi_s * 0.55 + qm_score * 0.30 + 50 * 0.15 + alm_mod)
+                    day_score = max(0, min(100, day_score))
+
+                    veto = self._check_veto(alm_chart, chart, qm_chart)
+                    if veto["is_vetoed"]:
+                        day_score = min(day_score, 15)
+
+                    fz = self._get_fibo_zone(day_score)
+                    gate = qm_chart.get("gate", "景門")
+                    officer = alm_chart.get("day_officer", "平")
+
+                except Exception as e:
+                    logger.warning(f"Forecast day+{d} error: {e}")
+                    day_score = 50
+                    fz = self._get_fibo_zone(50)
+                    gate = "景門"
+                    officer = "平"
+                    veto = {"is_vetoed": False, "reasons": []}
+
+                results.append({
+                    "date":       target.strftime("%Y-%m-%d"),
+                    "day_name":   ["Min","Sen","Sel","Rab","Kam","Jum","Sab"][target.weekday() % 7 if target.weekday() != 6 else 0],
+                    "score":      day_score,
+                    "fibo_zone":  fz["zone"],
+                    "gate":       gate,
+                    "officer":    officer,
+                    "is_vetoed":  veto["is_vetoed"],
+                    "veto_reasons": veto.get("reasons", []),
+                    "day_offset": d,
+                })
+        except Exception as e:
+            logger.error(f"Forecast error: {e}", exc_info=True)
+
+        return results
+
+    # ── Parse helpers ──────────────────────────────────────────────
+    def _parse_birth_datetime(self, profile: Any) -> datetime:
+        birth_date = getattr(profile, 'birth_date', None)
+        birth_time = getattr(profile, 'birth_time', None)
+
+        if birth_date is None:
+            return datetime(1990, 1, 1, 12, 0)
+
+        if isinstance(birth_date, datetime):
+            dt = birth_date
+        elif hasattr(birth_date, 'year'):
+            dt = datetime(birth_date.year, birth_date.month, birth_date.day)
+        else:
+            return datetime(1990, 1, 1, 12, 0)
+
+        if birth_time:
+            if isinstance(birth_time, time):
+                dt = dt.replace(hour=birth_time.hour, minute=birth_time.minute)
+            elif isinstance(birth_time, str):
+                parts = birth_time.split(':')
+                if len(parts) >= 2:
+                    try:
+                        dt = dt.replace(hour=int(parts[0]), minute=int(parts[1]))
+                    except Exception:
+                        pass
+        return dt
+
+    def fengshui_kua_fallback(self, birth_dt: datetime, gender: str) -> int:
+        year = birth_dt.year
+        digits = sum(int(d) for d in str(year))
+        while digits > 9:
+            digits = sum(int(d) for d in str(digits))
+        if gender.lower() in ['male', 'm', 'pria']:
+            kua = (10 - digits) % 9 if year < 2000 else (9 - digits) % 9
+        else:
+            kua = (digits + 5) % 9 if year < 2000 else (digits + 6) % 9
+        return 9 if kua == 0 else kua

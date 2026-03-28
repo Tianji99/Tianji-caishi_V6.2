@@ -399,6 +399,64 @@ class MarketDataService:
             "updated_at": fetched_at.isoformat(),
         }
 
+    def get_ohlcv(self, symbol: str, days: int = 365) -> list:
+        """
+        Get OHLCV data untuk backtesting dan ML training.
+        Returns: list of {'date', 'open', 'high', 'low', 'close', 'volume'}
+        """
+        yf_sym = YF_SYMBOL_MAP.get(symbol.upper(), symbol)
+        try:
+            import yfinance as yf
+            import pandas as pd
+            period = f'{min(days, 1825)}d'
+            hist = yf.download(yf_sym, period=period, progress=False, auto_adjust=True)
+            if hist.empty:
+                return []
+            rows = []
+            for idx, row in hist.iterrows():
+                rows.append({
+                    'symbol': symbol,
+                    'date': idx.strftime('%Y-%m-%d'),
+                    'open': round(float(row['Open']), 4),
+                    'high': round(float(row['High']), 4),
+                    'low': round(float(row['Low']), 4),
+                    'close': round(float(row['Close']), 4),
+                    'volume': float(row['Volume']),
+                })
+            return rows[-days:]
+        except Exception as e:
+            logger.warning(f'OHLCV fetch failed for {symbol}: {e}')
+            return []
+
+    def get_fundamentals(self, symbol: str) -> dict:
+        """
+        Get fundamental data (PBV, PER, ROE, DER).
+        Tries IDXFundamentalBridge first, falls back to yfinance.
+        """
+        try:
+            from .idx_fundamental_bridge import get_fundamental_bridge
+            bridge = get_fundamental_bridge()
+            data = bridge.get_fundamentals(symbol)
+            if data:
+                return data
+        except Exception:
+            pass
+        # Fallback: yfinance limited data
+        try:
+            import yfinance as yf
+            yf_sym = YF_SYMBOL_MAP.get(symbol.upper(), symbol)
+            info = yf.Ticker(yf_sym).info or {}
+            return {
+                'symbol': symbol,
+                'per': round(float(info.get('trailingPE') or 0), 2),
+                'pbv': round(float(info.get('priceToBook') or 0), 2),
+                'roe': round(float(info.get('returnOnEquity') or 0) * 100, 2),
+                'der': 0.0,
+                'source': 'yfinance_fallback',
+            }
+        except Exception:
+            return {'symbol': symbol, 'per': 0, 'pbv': 1.0, 'roe': 10.0, 'der': 1.0, 'source': 'default'}
+
     def _save_cache(self, symbol: str, price: float, change_pct: float):
         _price_cache[symbol] = (price, change_pct, datetime.now())
 

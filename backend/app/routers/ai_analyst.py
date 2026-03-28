@@ -212,7 +212,7 @@ async def get_patterns(
         
         # Bullish Continuation pattern
         if len(logs) >= 5:
-            last_5 = [l.energy_score for l in logs[:5]]
+            last_5 = [l.consensus_score for l in logs[:5]]
             if all(65 <= s <= 85 for s in last_5):
                 patterns.append({
                     "name": "Bullish Continuation",
@@ -226,7 +226,7 @@ async def get_patterns(
         
         # Mean Reversion pattern
         if len(logs) >= 7:
-            last_7 = [l.energy_score for l in logs[:7]]
+            last_7 = [l.consensus_score for l in logs[:7]]
             avg = sum(last_7) / len(last_7)
             if max(last_7) - min(last_7) > 30:
                 patterns.append({
@@ -240,7 +240,7 @@ async def get_patterns(
                 })
         
         # Support/Resistance levels from historical scores
-        score_levels = sorted([l.energy_score for l in logs])
+        score_levels = sorted([l.consensus_score for l in logs])
         support = score_levels[len(score_levels)//10]  # 10th percentile
         resistance = score_levels[len(score_levels)*9//10]  # 90th percentile
         
@@ -326,12 +326,12 @@ async def get_stats(
         if not logs:
             return _mock_stats()
         
-        scores = [l.energy_score for l in logs]
+        scores = [l.consensus_score for l in logs]
         signals = []
         for log in logs:
-            if log.energy_score >= 65:
+            if log.consensus_score >= 65:
                 signals.append("BULLISH")
-            elif log.energy_score <= 35:
+            elif log.consensus_score <= 35:
                 signals.append("BEARISH")
             else:
                 signals.append("NEUTRAL")

@@ -25,6 +25,30 @@ def _jd(year: int, month: int, day: int, hour: float = 12.0) -> float:
     return int(365.25 * (year + 4716)) + int(30.6001 * (month + 1)) + day + hour / 24.0 + B - 1524.5
 
 
+def _jd_to_date(jd: float) -> date:
+    """Convert Julian Day Number to Gregorian date."""
+    jd = jd + 0.5
+    F = jd - int(jd)  # fractional part
+    Z = int(jd)       # integer part
+    
+    if Z < 2299161:
+        A = Z
+    else:
+        alpha = int((Z - 1867216.25) / 36524.25)
+        A = Z + 1 + alpha - int(alpha / 4)
+    
+    B = A + 1524
+    C = int((B - 122.1) / 365.25)
+    D = int(365.25 * C)
+    E = int((B - D) / 30.6001)
+    
+    day = B - D - int(30.6001 * E) + F
+    month = E - 1 if E < 14 else E - 13
+    year = C - 4716 if month > 2 else C - 4715
+    
+    return date(year, month, int(day))
+
+
 def _solar_longitude(jd: float) -> float:
     """Approximate solar longitude in degrees at given Julian Day."""
     T = (jd - _EPOCH_JD) / 36525.0
@@ -88,7 +112,7 @@ def _get_solar_term_jd(year: int, term_index: int) -> float:
     term_index: 0=小寒, 1=大寒, 2=立春, 3=雨水, ... (24 terms, 15° apart)
     Solar longitude at term: term_index * 15 degrees (starting from 270° = 小寒)
     """
-    target_lon = (270 + term_index * 15) % 360
+    target_lon = (285 + term_index * 15) % 360  # 小寒 at 285°, 立春 at 315°
     # Start estimate: rough JD for the year
     jd_est = _jd(year, 1, 1) + term_index * 15.22  # ~15.22 days per term
     # Iterate to find exact JD where solar longitude = target_lon
@@ -229,18 +253,7 @@ def get_solar_term_date(year: int, term_name: str) -> date:
     if idx is None:
         raise ValueError(f"Unknown solar term: {term_name}")
     jd = _get_solar_term_jd(year, idx)
-    # Convert JD back to Gregorian
-    jd = jd + 0.5
-    z = int(jd)
-    a = z if z < 2299161 else z - int((z - 1867216.25) / 36524.25) + int(int((z - 1867216.25) / 36524.25) / 4) + 1
-    b = a + 1524
-    c = int((b - 122.1) / 365.25)
-    d = int(365.25 * c)
-    e = int((b - d) / 30.6001)
-    day_val   = b - d - int(30.6001 * e)
-    month_val = e - 1 if e < 14 else e - 13
-    year_val  = c - 4716 if month_val > 2 else c - 4715
-    return date(year_val, month_val, day_val)
+    return _jd_to_date(jd)
 
 
 # ─── ADDITIONAL FUNCTIONS FOR BaZi ENGINE ────────────────────────────────────────
@@ -263,18 +276,7 @@ def get_next_solar_term(input_date: date) -> date:
             diff = term_jd - target_jd
             if diff > 0 and diff < min_diff:
                 min_diff = diff
-                # Convert JD to date
-                term_jd = term_jd + 0.5
-                z = int(term_jd)
-                a = z if z < 2299161 else z - int((z - 1867216.25) / 36524.25) + int(int((z - 1867216.25) / 36524.25) / 4) + 1
-                b = a + 1524
-                c = int((b - 122.1) / 365.25)
-                d = int(365.25 * c)
-                e = int((b - d) / 30.6001)
-                day_val   = b - d - int(30.6001 * e)
-                month_val = e - 1 if e < 14 else e - 13
-                year_val  = c - 4716 if month_val > 2 else c - 4715
-                result_date = date(year_val, month_val, day_val)
+                result_date = _jd_to_date(term_jd)
     
     if result_date is None:
         # Fallback: 30 days later
@@ -300,18 +302,7 @@ def get_prev_solar_term(input_date: date) -> date:
             diff = term_jd - target_jd
             if diff < 0 and diff > max_diff:
                 max_diff = diff
-                # Convert JD to date
-                term_jd = term_jd + 0.5
-                z = int(term_jd)
-                a = z if z < 2299161 else z - int((z - 1867216.25) / 36524.25) + int(int((z - 1867216.25) / 36524.25) / 4) + 1
-                b = a + 1524
-                c = int((b - 122.1) / 365.25)
-                d = int(365.25 * c)
-                e = int((b - d) / 30.6001)
-                day_val   = b - d - int(30.6001 * e)
-                month_val = e - 1 if e < 14 else e - 13
-                year_val  = c - 4716 if month_val > 2 else c - 4715
-                result_date = date(year_val, month_val, day_val)
+                result_date = _jd_to_date(term_jd)
     
     if result_date is None:
         # Fallback: 30 days earlier

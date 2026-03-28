@@ -1,0 +1,83 @@
+<template>
+  <div class="app">
+    <Sidebar />
+    <div class="main">
+      <TopBar
+        :is-analyzing="energyStore.isAnalyzing"
+        :consensus-score="energyStore.consensusScore"
+        :signal-label="energyStore.signal?.label"
+        :score-tier="scoreTier"
+        :user-name="authStore.userName"
+        :user-tier="authStore.userRole"
+
+        @refresh="energyStore.refreshEnergy()"
+        @logout="authStore.logout()"
+      />
+      <ContentScroll>
+        <router-view />
+      </ContentScroll>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import Sidebar from './Sidebar.vue'
+import TopBar from './TopBar.vue'
+import ContentScroll from './ContentScroll.vue'
+import { useAuthStore } from '@/stores/auth.js'
+import { useEnergyStore } from '@/stores/energy.js'
+import { useDnaStore } from '@/stores/dna.js'
+import { useSidebarSimple } from "@/composables/useSidebarSimple.js"
+
+const authStore   = useAuthStore()
+const energyStore = useEnergyStore()
+const dnaStore    = useDnaStore()
+const sidebar     = useSidebarSimple()
+
+// Auto-expand sidebar on desktop (screen width > 768px)
+onMounted(async () => {
+  // Initialize data
+  await dnaStore.fetchProfile()
+  if (dnaStore.hasProfile) {
+    energyStore.fetchEnergy()
+  }
+  
+  const handleResize = () => {
+    if (window.innerWidth > 768) {
+      // Desktop: auto-expand sidebar
+      if (!sidebar.open.value) {
+        console.log('AppLayout: Auto-expanding sidebar for desktop')
+        sidebar.openSidebar()
+      }
+    } else {
+      // Mobile: collapse sidebar
+      if (sidebar.open.value) {
+        console.log('AppLayout: Auto-collapsing sidebar for mobile')
+        sidebar.closeSidebar()
+      }
+    }
+  }
+  
+  // Set initial state
+  handleResize()
+  
+  // Listen to window resize
+  window.addEventListener('resize', handleResize)
+  
+  // Cleanup
+  onUnmounted(() => {
+    window.removeEventListener('resize', handleResize)
+  })
+})
+
+const scoreTier = computed(() => {
+  const s = energyStore.signal?.signal
+  if (!s) return 'neutral'
+  if (s === 'STRONG_BUY' || s === 'BUY') return 'bullish'
+  if (s === 'STRONG_SELL' || s === 'SELL') return 'bearish'
+  return 'neutral'
+})
+</script>
+
+<!-- Layout styling provided by global design system -->

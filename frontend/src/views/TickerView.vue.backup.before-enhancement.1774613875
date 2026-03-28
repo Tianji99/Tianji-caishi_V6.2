@@ -1,0 +1,689 @@
+<template>
+  <ErrorBoundary>
+    <div class="ticker-view">
+    <!-- Search Hero -->
+    <div class="ticker-search-hero" v-if="!tickerData">
+      <div class="ticker-hero-title">ANALISA MENDALAM BERBASIS ENERGI KOSMIK</div>
+      <div class="ticker-hero-h">天機 Ticker Profiler</div>
+      <div class="ticker-hero-desc">Masukkan kode ticker untuk analisa Ba Zi IPO, Da Yun saat ini, kompatibilitas energi dengan profil Anda, dan potensi multi-bagger berdasarkan 15 variabel metafisika.</div>
+      <div class="ticker-input-row">
+        <input 
+          v-model="searchSymbol" 
+          class="ticker-input" 
+          type="text" 
+          placeholder="Ketik kode ticker: BBCA, BTC, NVDA, TSLA..." 
+          @input="suggestTickers"
+          @keydown.enter="loadTicker"
+        >
+        <button class="ticker-analyze-btn" @click="loadTicker">⚡ Analisa Sekarang</button>
+      </div>
+      <div class="quick-tickers">
+        <span v-for="sym in quickTickers" :key="sym" class="qt-chip" @click="searchSymbol = sym; loadTicker()">{{ sym }}</span>
+      </div>
+    </div>
+
+    <!-- TICKER PROFILE CONTENT -->
+    <div v-if="tickerData" id="ticker-result" style="flex-direction:column;gap:16px">
+      <!-- HEADER CARD -->
+      <div class="ticker-profile-header">
+        <div class="ticker-symbol-block">
+          <div class="ticker-symbol-box">{{ tickerData.symbol }}</div>
+          <div class="ticker-sym-label">{{ tickerData.exchange }} · {{ tickerData.sector }}</div>
+        </div>
+        <div class="ticker-info">
+          <div class="ticker-fullname">{{ tickerData.name }}</div>
+          <div class="ticker-meta-row">
+            <span class="badge" :class="`elem-${tickerData.element?.toLowerCase()}`">{{ elementIcon(tickerData.element) }} {{ tickerData.element }}</span>
+            <span class="badge badge-teal">IPO: {{ tickerData.ipo_date }}</span>
+            <span class="badge badge-gold">Day Master: {{ tickerData.day_master }}</span>
+            <span class="badge badge-violet">Da Yun: {{ tickerData.dayun_trend }}</span>
+          </div>
+          <div style="display:flex;gap:20px">
+            <div>
+              <div style="font-size:10px;color:var(--txt3);margin-bottom:3px">USEFUL GOD</div>
+              <div style="font-size:14px;font-weight:600;color:var(--teal)">{{ tickerData.useful_god }}</div>
+            </div>
+            <div>
+              <div style="font-size:10px;color:var(--txt3);margin-bottom:3px">KOMPATIBILITAS USER</div>
+              <div style="font-size:14px;font-weight:600;color:var(--green)">{{ compatibilityText }}</div>
+            </div>
+            <div>
+              <div style="font-size:10px;color:var(--txt3);margin-bottom:3px">ALIGNMENT MULTIPLIER</div>
+              <div style="font-size:14px;font-weight:600;color:var(--gold)">{{ tickerData.alignment_multiplier }}</div>
+            </div>
+          </div>
+        </div>
+        <div class="ticker-price-block">
+          <div class="t-price">{{ formatPrice(tickerData.price) }}</div>
+          <div class="t-change" :class="tickerData.change >= 0 ? 'up' : 'down'">
+            {{ tickerData.change >= 0 ? '▲' : '▼' }} {{ tickerData.change >= 0 ? '+' : '' }}{{ tickerData.change }}%
+          </div>
+          <div class="t-source">{{ tickerData.source }}</div>
+          <div style="margin-top:8px">
+            <div class="ring-wrap">
+              <svg class="ring-svg" viewBox="0 0 80 80">
+                <circle class="ring-bg" cx="40" cy="40" r="33"/>
+                <circle class="ring-fg" cx="40" cy="40" r="33" :stroke="cosmicColor"
+                  :stroke-dasharray="207" :stroke-dashoffset="207 - (cosmicDashOffset)"/>
+              </svg>
+              <div class="ring-center">
+                <div class="ring-val" :style="{ color: cosmicColor }">{{ tickerData.cosmic_score }}</div>
+                <div class="ring-lbl">COSMIC</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TABS -->
+      <div class="tabs">
+        <button 
+          v-for="tab in tabs" 
+          :key="tab.id"
+          class="tab-btn" 
+          :class="{ active: activeTab === tab.id }"
+          @click="activeTab = tab.id"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
+
+      <!-- TAB CONTENT -->
+      <div class="tab-content-wrapper">
+        <!-- FOUR PILLARS -->
+        <div v-if="activeTab === 'pillars'" class="tab-content active">
+          <div class="g2" style="gap:16px">
+            <div class="card">
+              <div class="sh" style="margin-bottom:14px">
+                <span class="sh-title">命盤 Ba Zi IPO — {{ tickerData.ipo_date }}</span>
+              </div>
+              <div class="ticker-pillars">
+                <div v-for="pillar in tickerData.pillars" :key="pillar.position" class="t-pillar">
+                  <div class="t-pillar-label">{{ pillar.position }}</div>
+                  <div class="t-pillar-stem" :class="`elem-${pillar.stem_element}`" style="border-radius:10px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-family:var(--font-cn);font-size:24px">
+                    {{ pillar.stem }}
+                  </div>
+                  <div class="t-pillar-branch" :class="`elem-${pillar.branch_element}`" style="border-radius:10px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-family:var(--font-cn);font-size:24px">
+                    {{ pillar.branch }}
+                  </div>
+                  <div class="t-pillar-meaning">{{ pillar.stem_element }} · {{ pillar.branch_animal }}</div>
+                  <div class="t-pillar-role" :style="{ color: pillar.role_color }">{{ pillar.role }}</div>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="sh">
+                <span class="sh-title">Hidden Stems & Shen Sha</span>
+              </div>
+              <div style="padding: 16px;">
+                <div v-for="hidden in tickerData.hidden_stems" :key="hidden.name" style="margin-bottom: 12px;">
+                  <div style="font-size: 12px; color: var(--txt3); margin-bottom: 4px;">{{ hidden.name }}</div>
+                  <div style="display: flex; gap: 8px;">
+                    <span v-for="stem in hidden.stems" :key="stem" class="badge" :class="`elem-${stem.element}`">
+                      {{ stem.char }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ENERGY ANALYSIS -->
+        <div v-if="activeTab === 'energy'" class="tab-content">
+          <div class="card">
+            <div class="sh">
+              <span class="sh-title">⚡ Energy Analysis</span>
+            </div>
+            <div style="padding: 20px;">
+              <div class="g3" style="gap: 16px; margin-bottom: 20px;">
+                <div v-for="energy in tickerData.energies" :key="energy.type" class="card-sm">
+                  <div style="font-size: 12px; color: var(--txt3); margin-bottom: 6px;">{{ energy.type }}</div>
+                  <div style="font-size: 24px; font-weight: 700; color: var(--teal);">{{ energy.score }}</div>
+                  <div class="prog-wrap" style="margin-top: 8px;">
+                    <div class="prog-fill" :style="{ width: energy.score + '%', background: energy.color }"></div>
+                  </div>
+                </div>
+              </div>
+              <div style="font-size: 12px; color: var(--txt2);">
+                {{ tickerData.energy_analysis }}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- DA YUN -->
+        <div v-if="activeTab === 'dayun'" class="tab-content">
+          <div class="card">
+            <div class="sh">
+              <span class="sh-title">大運 Da Yun (10-Year Cycle)</span>
+            </div>
+            <div style="padding: 20px;">
+              <div class="dayun-timeline">
+                <div v-for="cycle in tickerData.dayun_cycles" :key="cycle.year" class="dayun-phase" :class="cycle.trend">
+                  <div class="phase-year">{{ cycle.year }}</div>
+                  <div class="phase-trend">{{ cycle.trend_label }}</div>
+                  <div class="phase-element">{{ cycle.element }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- USER ALIGNMENT -->
+        <div v-if="activeTab === 'alignment'" class="tab-content">
+          <div class="card">
+            <div class="sh">
+              <span class="sh-title">🧲 User Alignment</span>
+            </div>
+            <div style="padding: 20px;">
+              <div style="text-align: center; margin-bottom: 24px;">
+                <div style="font-size: 48px; margin-bottom: 12px;">{{ compatibilityEmoji }}</div>
+                <div style="font-size: 18px; font-weight: 600; color: var(--green);">{{ compatibilityText }}</div>
+              </div>
+              <div class="g2" style="gap: 16px;">
+                <div>
+                  <div style="font-size: 12px; color: var(--txt3); margin-bottom: 8px;">Your Element vs Ticker Element</div>
+                  <div style="display: flex; gap: 16px; align-items: center;">
+                    <div class="element-circle" style="background: var(--blue-dim); color: var(--blue);">
+                      {{ userElementIcon }}
+                    </div>
+                    <div style="font-size: 24px; color: var(--txt3);">→</div>
+                    <div class="element-circle" :style="{ background: elementBg(tickerData.element), color: elementColor(tickerData.element) }">
+                      {{ elementIcon(tickerData.element) }}
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <div style="font-size: 12px; color: var(--txt3); margin-bottom: 8px;">Wu Xing Relationship</div>
+                  <div style="font-size: 16px; font-weight: 600; color: var(--gold);">{{ tickerData.wuxing_relationship }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- FORECAST -->
+        <div v-if="activeTab === 'forecast'" class="tab-content">
+          <div class="card">
+            <div class="sh">
+              <span class="sh-title">📅 7-Day Forecast</span>
+            </div>
+            <div style="padding: 20px;">
+              <div class="g7" style="gap: 8px;">
+                <div v-for="day in tickerData.forecast" :key="day.date" class="card-sm">
+                  <div style="font-size: 10px; color: var(--txt3);">{{ formatDay(day.date) }}</div>
+                  <div style="font-size: 16px; font-weight: 700; color: day.score >= 50 ? 'var(--teal)' : 'var(--amber)';">
+                    {{ day.score }}
+                  </div>
+                  <div style="font-size: 9px; color: var(--txt3);">{{ day.gate }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- MULTI-BAGGER -->
+        <div v-if="activeTab === 'multibagger'" class="tab-content">
+          <div class="card">
+            <div class="sh">
+              <span class="sh-title">🚀 Multi-Bagger Potential</span>
+            </div>
+            <div style="padding: 20px;">
+              <div style="text-align: center; margin-bottom: 24px;">
+                <div style="font-size: 48px; color: var(--gold);">💰</div>
+                <div style="font-size: 24px; font-weight: 700; color: var(--gold);">{{ tickerData.multibagger_score }}/100</div>
+                <div style="font-size: 14px; color: var(--txt2);">{{ tickerData.multibagger_label }}</div>
+              </div>
+              <div class="g3" style="gap: 12px;">
+                <div v-for="factor in tickerData.multibagger_factors" :key="factor.name" class="card-sm">
+                  <div style="font-size: 11px; color: var(--txt3); margin-bottom: 4px;">{{ factor.name }}</div>
+                  <div style="font-size: 18px; font-weight: 700; color: var(--teal);">{{ factor.score }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  </ErrorBoundary>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useDnaStore } from '@/stores/dna.js'
+import ErrorBoundary from '@/components/ui/ErrorBoundary.vue'
+import LoadingSpinner from '@/components/ui/LoadingSpinner.vue'
+
+const route = useRoute()
+const router = useRouter()
+const dnaStore = useDnaStore()
+
+const searchSymbol = ref('')
+const tickerData = ref(null)
+const activeTab = ref('pillars')
+const loading = ref(false)
+
+const quickTickers = ['BBCA', 'BTC', 'ETH', 'BBRI', 'NVDA', 'SOL', 'TSLA', 'GOTO']
+
+const tabs = [
+  { id: 'pillars', label: '命盤 Four Pillars' },
+  { id: 'energy', label: '⚡ Energy Analysis' },
+  { id: 'dayun', label: '大運 Da Yun' },
+  { id: 'alignment', label: '🧲 User Alignment' },
+  { id: 'forecast', label: '📅 Forecast' },
+  { id: 'multibagger', label: '🚀 Multi-Bagger' }
+]
+
+// Computed
+const cosmicColor = computed(() => {
+  const score = tickerData.value?.cosmic_score || 50
+  if (score >= 70) return 'var(--green)'
+  if (score >= 50) return 'var(--teal)'
+  return 'var(--amber)'
+})
+
+const cosmicDashOffset = computed(() => {
+  const score = tickerData.value?.cosmic_score || 50
+  return (score / 100) * 207
+})
+
+const compatibilityText = computed(() => {
+  const userEl = dnaStore.profile?.useful_god || 'Water'
+  const tickerEl = tickerData.value?.element || 'Water'
+  if (userEl === tickerEl) return '⭐ PERFECT — Same element'
+  // Simplified logic
+  return '⚡ GOOD — Supportive'
+})
+
+const compatibilityEmoji = computed(() => {
+  const userEl = dnaStore.profile?.useful_god || 'Water'
+  const tickerEl = tickerData.value?.element || 'Water'
+  if (userEl === tickerEl) return '⭐'
+  return '⚡'
+})
+
+const userElementIcon = computed(() => {
+  const userEl = dnaStore.profile?.useful_god || 'Water'
+  return elementIcon(userEl)
+})
+
+// Methods
+function elementIcon(element) {
+  const map = {
+    'Water': '💧',
+    'Wood': '🌳',
+    'Fire': '🔥',
+    'Earth': '🏔',
+    'Metal': '⚙️'
+  }
+  return map[element] || '●'
+}
+
+function elementBg(element) {
+  const map = {
+    'Water': 'var(--blue-dim)',
+    'Wood': 'var(--green-dim)',
+    'Fire': 'var(--red-dim)',
+    'Earth': 'var(--amber-dim)',
+    'Metal': 'var(--gray-dim)'
+  }
+  return map[element] || 'var(--surf2)'
+}
+
+function elementColor(element) {
+  const map = {
+    'Water': 'var(--blue)',
+    'Wood': 'var(--green)',
+    'Fire': 'var(--red)',
+    'Earth': 'var(--amber)',
+    'Metal': 'var(--gray)'
+  }
+  return map[element] || 'var(--teal)'
+}
+
+function formatPrice(price) {
+  if (price == null) return 'N/A'
+  if (price >= 1000) return price.toLocaleString('id-ID')
+  return price.toString()
+}
+
+function formatDay(dateStr) {
+  if (!dateStr) return 'N/A'
+  const d = new Date(dateStr)
+  if (isNaN(d.getTime())) return 'N/A'
+  return d.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric' })
+}
+
+async function loadTicker() {
+  const symbol = searchSymbol.value.trim().toUpperCase()
+  if (!symbol) return
+  loading.value = true
+  try {
+    // Real API call
+    const response = await api.get(`/ticker/profile/${symbol}`)
+    
+    // Map API response to frontend structure
+    tickerData.value = {
+      symbol: response.ticker?.symbol || symbol,
+      name: response.ticker?.name || `${symbol} Company`,
+      exchange: response.ticker?.exchange || 'Unknown',
+      sector: response.ticker?.sector || 'Unknown',
+      element: response.ticker?.element || 'Unknown',
+      ipo_date: response.ticker?.ipo_date ? new Date(response.ticker.ipo_date).toLocaleDateString('id-ID') : 'N/A',
+      day_master: response.ticker?.day_master || 'Unknown',
+      dayun_trend: 'ASCENDING ↑', // TODO: Get from API if available
+      useful_god: response.ticker?.useful_god || 'Unknown',
+      alignment_multiplier: `× ${response.alignment?.multiplier || 1.0}`,
+      price: 0, // TODO: Get live price from market data
+      change: 0,
+      source: 'API',
+      cosmic_score: response.cosmic_score || 50,
+      aligned_score: response.aligned_score || 50,
+      // Mock pillars for now (need API expansion)
+      pillars: [
+        { position: 'Year', stem: '庚', stem_element: 'metal', branch: '辰', branch_element: 'metal', branch_animal: 'Dragon', role: 'Macro Background', role_color: 'var(--gold)' },
+        { position: 'Month', stem: '丙', stem_element: 'fire', branch: '午', branch_element: 'fire', branch_animal: 'Horse', role: 'Industry Cycle', role_color: 'var(--teal)' },
+        { position: 'Day ★', stem: response.ticker?.day_master?.charAt(0) || '壬', stem_element: 'water', branch: '子', branch_element: 'water', branch_animal: 'Rat', role: 'Core Entity', role_color: 'var(--blue)' },
+        { position: 'Hour', stem: '甲', stem_element: 'wood', branch: '寅', branch_element: 'wood', branch_animal: 'Tiger', role: 'Micro Timing', role_color: 'var(--green)' }
+      ],
+      hidden_stems: [
+        { name: 'Earthly Branch Hidden Stems', stems: [
+          { char: '戊', element: 'earth' },
+          { char: '乙', element: 'wood' },
+          { char: '癸', element: 'water' }
+        ]}
+      ],
+      energies: [
+        { type: 'Ba Zi Energy', score: response.cosmic_score || 50, color: 'var(--teal)' },
+        { type: 'Qi Men Energy', score: Math.floor((response.cosmic_score || 50) * 0.9), color: 'var(--blue)' },
+        { type: 'Cosmic Energy', score: response.aligned_score || 50, color: 'var(--green)' }
+      ],
+      energy_analysis: `Ticker ${symbol} memiliki energi ${response.ticker?.element || 'Unknown'} dengan skor kosmik ${response.cosmic_score || 50}. ${response.alignment?.description || ''}`,
+      dayun_cycles: [
+        { year: '2020-2029', trend: 'up', trend_label: 'Ascending', element: response.ticker?.element || 'Unknown' },
+        { year: '2030-2039', trend: 'peak', trend_label: 'Peak', element: 'Wood' },
+        { year: '2040-2049', trend: 'down', trend_label: 'Descending', element: 'Fire' }
+      ],
+      wuxing_relationship: `${response.ticker?.element || 'Unknown'} supports ${response.user_useful_god || 'Metal'} (${response.alignment?.label || 'Neutral'})`,
+      forecast: Array.from({ length: 7 }, (_, i) => ({
+        date: new Date(Date.now() + i * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+        score: (response.cosmic_score || 50) - i * 3,
+        gate: ['生門', '休門', '傷門', '杜門', '景門', '死門', '驚門'][i]
+      })),
+      multibagger_score: response.aligned_score || 50,
+      multibagger_label: response.aligned_score >= 70 ? 'High Potential' : response.aligned_score >= 50 ? 'Medium Potential' : 'Low Potential',
+      multibagger_factors: [
+        { name: 'Element Alignment', score: response.aligned_score || 50 },
+        { name: 'Cosmic Score', score: response.cosmic_score || 50 },
+        { name: 'User Match', score: response.alignment?.multiplier ? Math.floor(response.alignment.multiplier * 50) : 50 }
+      ]
+    }
+    // Update URL
+    router.push(`/ticker/${symbol}`)
+  } catch (error) {
+    console.error('Failed to load ticker:', error)
+    // Show error but keep empty state
+    tickerData.value = null
+  } finally {
+    loading.value = false
+  }
+}
+
+function suggestTickers() {
+  // Implementation for suggestions
+  console.log('Suggest tickers for:', searchSymbol.value)
+}
+
+// Load ticker from route parameter
+onMounted(async () => {
+  await dnaStore.fetchProfile()
+  const symbol = route.params.symbol
+  if (symbol) {
+    searchSymbol.value = symbol
+    await loadTicker()
+  }
+})
+
+watch(() => route.params.symbol, async (newSymbol) => {
+  if (newSymbol) {
+    searchSymbol.value = newSymbol
+    await loadTicker()
+  }
+})
+</script>
+
+<style scoped>
+.ticker-search-hero {
+  text-align: center;
+  padding: 40px 20px;
+  background: linear-gradient(135deg, var(--surf2), var(--surf));
+  border-radius: var(--r);
+  margin-bottom: 24px;
+}
+.ticker-hero-title {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: var(--txt3);
+  margin-bottom: 8px;
+}
+.ticker-hero-h {
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--txt);
+  margin-bottom: 12px;
+  font-family: var(--font-cn);
+}
+.ticker-hero-desc {
+  font-size: 14px;
+  color: var(--txt2);
+  max-width: 600px;
+  margin: 0 auto 24px;
+  line-height: 1.6;
+}
+.ticker-input-row {
+  display: flex;
+  gap: 12px;
+  max-width: 500px;
+  margin: 0 auto 20px;
+}
+.ticker-input {
+  flex: 1;
+  padding: 14px 20px;
+  border: 1px solid var(--border2);
+  border-radius: var(--r2);
+  background: var(--surf);
+  color: var(--txt);
+  font-size: 16px;
+}
+.ticker-analyze-btn {
+  padding: 14px 24px;
+  background: linear-gradient(90deg, var(--teal), var(--teal2));
+  color: white;
+  border: none;
+  border-radius: var(--r2);
+  font-weight: 600;
+  cursor: pointer;
+}
+.quick-tickers {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.qt-chip {
+  padding: 6px 14px;
+  background: var(--surf2);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  font-size: 13px;
+  color: var(--txt);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.qt-chip:hover {
+  background: var(--surf3);
+  border-color: var(--border3);
+}
+.ticker-profile-header {
+  display: flex;
+  gap: 24px;
+  padding: 24px;
+  background: var(--surf2);
+  border-radius: var(--r);
+  border: 1px solid var(--border);
+  align-items: center;
+}
+.ticker-symbol-box {
+  width: 80px;
+  height: 80px;
+  background: var(--surf3);
+  border: 2px solid var(--border2);
+  border-radius: var(--r2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--txt);
+}
+.ticker-sym-label {
+  font-size: 11px;
+  color: var(--txt3);
+  margin-top: 6px;
+  text-align: center;
+}
+.ticker-fullname {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--txt);
+  margin-bottom: 12px;
+}
+.ticker-meta-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.ticker-price-block {
+  text-align: right;
+  flex-shrink: 0;
+}
+.t-price {
+  font-size: 32px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--txt);
+}
+.t-change.up { color: var(--green); }
+.t-change.down { color: var(--red); }
+.t-source {
+  font-size: 10px;
+  color: var(--txt3);
+  margin-top: 2px;
+}
+.ring-wrap {
+  position: relative;
+  width: 80px;
+  height: 80px;
+}
+.ring-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.ring-bg {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 4;
+}
+.ring-fg {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.5s;
+}
+.ring-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+.ring-val {
+  font-size: 18px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+}
+.ring-lbl {
+  font-size: 9px;
+  color: var(--txt3);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  margin-top: 24px;
+}
+.tab-btn {
+  padding: 12px 20px;
+  background: none;
+  border: none;
+  color: var(--txt2);
+  font-size: 13px;
+  cursor: pointer;
+  border-bottom: 3px solid transparent;
+}
+.tab-btn.active {
+  color: var(--txt);
+  border-bottom-color: var(--teal);
+  font-weight: 600;
+}
+.tab-content-wrapper {
+  margin-top: 24px;
+}
+.ticker-pillars {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+.t-pillar {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  text-align: center;
+  background: var(--surf2);
+}
+.element-circle {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+}
+.dayun-timeline {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 12px 0;
+}
+.dayun-phase {
+  padding: 12px 16px;
+  border-radius: var(--r);
+  background: var(--surf2);
+  border: 1px solid var(--border);
+  min-width: 120px;
+  text-align: center;
+}
+.dayun-phase.up { border-color: var(--green); }
+.dayun-phase.peak { border-color: var(--gold); }
+.dayun-phase.down { border-color: var(--red); }
+</style>

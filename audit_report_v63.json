@@ -1,0 +1,76 @@
+{
+  "timestamp": "2026-03-22T08:20:03.985306",
+  "server": "43.157.224.44",
+  "path": "/opt/tianji-caishe-v6.1/",
+  "phases": {
+    "A": {
+      "A1_login": "success",
+      "A2_health": {
+        "status": "healthy",
+        "version": "6.1.0"
+      },
+      "A3_profile_exists": true,
+      "A4_useful_god": "Water (element, not \"Tension\")",
+      "A5_day_master": "戊"
+    },
+    "B": {
+      "consensus_score": 15,
+      "bazi_score": 50,
+      "bazi_mock_detected": true,
+      "bazi_day_master": null,
+      "bazi_useful_god": null,
+      "bazi_pillars_exists": false,
+      "ziwei_score": 38,
+      "ziwei_main_star": null,
+      "ziwei_annual_sihua": null,
+      "qimen_score": 16,
+      "qimen_gate": null,
+      "qimen_palace_grid": false,
+      "fengshui_score": 58,
+      "fengshui_kua_number": null,
+      "liuyao_score": 70,
+      "liuyao_hexagram": null,
+      "veto_active": true,
+      "veto_reasons": [
+        "死門 (Death Gate) in Qi Men — do not trade"
+      ]
+    },
+    "C": {
+      "BTC_price": null,
+      "BBRI_price": null,
+      "yfinance_version": "1.2.0",
+      "yfinance_rate_limited": true
+    },
+    "D": {
+      "user_forecast_days_7": {
+        "forecast_length": 0,
+        "error_present": true
+      },
+      "ticker_forecast_BBCA": "endpoint_not_found_or_error"
+    },
+    "E": {
+      "watchlist_items": 4,
+      "watchlist_ranked": "not_a_list_response"
+    }
+  },
+  "critical_issues": [
+    "BaZi engine not returning proper chart data (day_master=None, useful_god=None, pillars missing)",
+    "QiMen gate=None, palace_grid missing",
+    "ZiWei main_star=None, annual_sihua=None",
+    "FengShui kua_number=None",
+    "LiuYao hexagram=None",
+    "Market prices all None (yfinance issue)"
+  ],
+  "high_issues": [
+    "User timing forecast returns empty array (profile exists but forecast fails)",
+    "Ticker forecast endpoint may not exist or returns error"
+  ],
+  "medium_issues": [],
+  "mock_data_detected": [
+    "BaZi engine score=50 (default/mock)"
+  ],
+  "working_features": [
+    "User authentication & profile"
+  ],
+  "recommendations": []
+}

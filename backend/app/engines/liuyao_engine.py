@@ -56,20 +56,104 @@ TRIGRAM_ELEMENTS = {
 CLASH_MAP = {"子":"午","午":"子","丑":"未","未":"丑","寅":"申","申":"寅",
              "卯":"酉","酉":"卯","辰":"戌","戌":"辰","巳":"亥","亥":"巳"}
 
+# Void groups per dasarian (旬首 → 空亡 branches)
+# Format: jiazi_start_idx (0-59, step 10) → [void_branch1, void_branch2]
+VOID_GROUPS_LIUYAO = [
+    (0, ['戌', '亥']),   # 甲子旬: 子丑寅卯辰巳午未申酉 → 戌亥 void
+    (10, ['申', '酉']),  # 甲戌旬: 戌亥子丑寅卯辰巳午未 → 申酉 void
+    (20, ['午', '未']),  # 甲申旬: 申酉戌亥子丑寅卯辰巳 → 午未 void
+    (30, ['辰', '巳']),  # 甲午旬: 午未申酉戌亥子丑寅卯 → 辰巳 void
+    (40, ['寅', '卯']),  # 甲辰旬: 辰巳午未申酉戌亥子丑 → 寅卯 void
+    (50, ['子', '丑']),  # 甲寅旬: 寅卯辰巳午未申酉戌亥 → 子丑 void
+]
+
+STEMS_LY = ['甲','乙','丙','丁','戊','己','庚','辛','壬','癸']
+BRANCHES_LY = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥']
 
 class LiuYaoEngine:
     """Liu Yao (六爻) Engine — I Ching Six Lines Divination"""
     
     # ✅ King Wen Sequence Lookup Table (BUG-04)
     KING_WEN_TABLE = {
-        (7,7):1, (0,0):2, (4,0):3, (0,1):4, (7,2):5, (2,7):6, (0,2):7, (2,0):8,
-        (7,3):9, (6,7):10, (0,7):11, (7,0):12, (7,4):13, (4,7):14, (0,1):15, (4,0):16,
-        (4,6):17, (1,4):18, (0,6):19, (3,0):20, (2,4):21, (3,5):22, (0,1):23, (2,0):24,
-        (7,4):25, (1,7):26, (1,0):27, (3,6):28, (2,2):29, (5,5):30, (0,3):31, (4,3):32,
-        (7,1):33, (4,7):34, (0,5):35, (5,0):36, (3,5):37, (5,3):38, (0,2):39, (4,2):40,
-        (1,7):41, (7,1):42, (7,4):43, (3,7):44, (0,6):45, (3,0):46, (2,3):47, (3,2):48,
-        (4,5):49, (5,4):50, (4,4):51, (1,1):52, (3,3):53, (6,3):54, (5,0):55, (0,5):56,
-        (3,6):57, (6,6):58, (2,3):59, (3,2):60, (1,7):61, (4,1):62, (2,4):63, (3,2):64,
+        # ─── Baris 1-8: Hexagram dengan lower trigram 乾(7) ───
+        (7, 7): 1,   # 乾為天 Qian - The Creative
+        (0, 7): 11,  # 地天泰 Tai - Peace
+        (5, 7): 13,  # 天火同人 Tongren - Fellowship
+        (2, 7): 6,   # 天水訟 Song - Conflict
+        (4, 7): 34,  # 雷天大壯 Dazhuang - Great Power
+        (3, 7): 44,  # 天風姤 Gou - Coming to Meet
+        (6, 7): 10,  # 天澤履 Lü - Treading
+        (1, 7): 33,  # 天山遯 Dun - Retreat
+        
+        # ─── Baris 2: lower trigram 坤(0) ───
+        (7, 0): 12,  # 天地否 Pi - Standstill
+        (0, 0): 2,   # 坤為地 Kun - The Receptive
+        (5, 0): 35,  # 火地晉 Jin - Progress
+        (2, 0): 7,   # 地水師 Shi - The Army
+        (4, 0): 16,  # 雷地豫 Yu - Enthusiasm
+        (3, 0): 46,  # 地風升 Sheng - Pushing Upward
+        (6, 0): 19,  # 地澤臨 Lin - Approach
+        (1, 0): 15,  # 地山謙 Qian - Modesty
+        
+        # ─── Baris 3: lower trigram 離(5) ───
+        (7, 5): 14,  # 火天大有 Dayou - Great Possessing
+        (0, 5): 36,  # 地火明夷 Mingyi - Darkening
+        (5, 5): 30,  # 離為火 Li - The Clinging
+        (2, 5): 64,  # 火水未濟 Weiji - Before Completion
+        (4, 5): 55,  # 雷火豐 Feng - Abundance
+        (3, 5): 37,  # 風火家人 Jiaren - The Family
+        (6, 5): 49,  # 澤火革 Ge - Revolution
+        (1, 5): 56,  # 火山旅 Lü - The Wanderer
+        
+        # ─── Baris 4: lower trigram 坎(2) ───
+        (7, 2): 5,   # 水天需 Xu - Waiting
+        (0, 2): 8,   # 水地比 Bi - Union
+        (5, 2): 63,  # 水火既濟 Jiji - After Completion
+        (2, 2): 29,  # 坎為水 Kan - The Abysmal
+        (4, 2): 40,  # 雷水解 Xie - Deliverance
+        (3, 2): 59,  # 風水渙 Huan - Dispersion
+        (6, 2): 47,  # 澤水困 Kun - Oppression
+        (1, 2): 39,  # 水山蹇 Jian - Obstruction
+        
+        # ─── Baris 5: lower trigram 震(4) ───
+        (7, 4): 25,  # 天雷無妄 Wuwang - Innocence
+        (0, 4): 24,  # 地雷復 Fu - Return
+        (5, 4): 21,  # 火雷噬嗑 Shike - Biting Through
+        (2, 4): 3,   # 水雷屯 Zhun - Difficulty
+        (4, 4): 51,  # 震為雷 Zhen - The Arousing
+        (3, 4): 42,  # 風雷益 Yi - Increase
+        (6, 4): 17,  # 澤雷隨 Sui - Following
+        (1, 4): 27,  # 山雷頤 Yi - Nourishment
+        
+        # ─── Baris 6: lower trigram 巽(3) ───
+        (7, 3): 9,   # 風天小畜 Xiaochu - Taming Small
+        (0, 3): 20,  # 風地觀 Guan - Contemplation
+        (5, 3): 50,  # 火風鼎 Ding - The Cauldron
+        (2, 3): 48,  # 水風井 Jing - The Well
+        (4, 3): 32,  # 雷風恆 Heng - Duration
+        (3, 3): 57,  # 巽為風 Xun - The Gentle
+        (6, 3): 28,  # 澤風大過 Daguo - Great Excess
+        (1, 3): 18,  # 山風蠱 Gu - Work on Decayed
+        
+        # ─── Baris 7: lower trigram 兌(6) ───
+        (7, 6): 43,  # 澤天夬 Guai - Breakthrough
+        (0, 6): 45,  # 澤地萃 Cui - Gathering
+        (5, 6): 38,  # 火澤睽 Kui - Opposition
+        (2, 6): 60,  # 水澤節 Jie - Limitation
+        (4, 6): 54,  # 雷澤歸妹 Guimei - Marrying Maiden
+        (3, 6): 61,  # 風澤中孚 Zhongfu - Inner Truth
+        (6, 6): 58,  # 兌為澤 Dui - The Joyous
+        (1, 6): 31,  # 澤山咸 Xian - Influence
+        
+        # ─── Baris 8: lower trigram 艮(1) ───
+        (7, 1): 26,  # 山天大畜 Dachu - Great Taming
+        (0, 1): 23,  # 山地剝 Bo - Splitting Apart
+        (5, 1): 22,  # 山火賁 Bi - Grace
+        (2, 1): 4,   # 山水蒙 Meng - Youthful Folly
+        (4, 1): 62,  # 雷山小過 Xiaoguo - Small Excess
+        (3, 1): 53,  # 風山漸 Jian - Development
+        (6, 1): 41,  # 山澤損 Sun - Decrease
+        (1, 1): 52,  # 艮為山 Gen - Keeping Still
     }
 
     def _make_seed(self, dt, user_id='', intent='') -> int:
@@ -107,7 +191,7 @@ class LiuYaoEngine:
 
         # Six relatives assignment
         body_element = self._get_body_element(primary_hex)
-        six_relatives = self._assign_relatives(lines, body_element)
+        six_relatives = self._assign_relatives(lines, body_element, query_date=query_date)
 
         # World line (世爻) = line 1 if hex < 32, line 4 otherwise (simplified)
         world_line = 1 if primary_hex <= 32 else 4
@@ -212,22 +296,66 @@ class LiuYaoEngine:
         elem = TRIGRAM_ELEMENTS.get(trigram_map.get(upper_tri, "乾"), "Metal")
         return elem
 
-    def _assign_relatives(self, lines: List[int], body_element: str) -> List[Dict]:
+    def _get_void_branches_for_date(self, query_date: datetime) -> list:
+        """
+        Hitung void branches (空亡) secara dinamis dari tanggal query.
+        Berdasarkan Xun Shou (旬首) dari hari tersebut.
+        BUKAN hardcoded 戌亥 seperti kode lama!
+        """
+        # Hitung Julian Day Number
+        y, m, d = query_date.year, query_date.month, query_date.day
+        a = (14 - m) // 12
+        yr = y + 4800 - a
+        mo = m + 12 * a - 3
+        jdn = d + (153 * mo + 2) // 5 + 365 * yr + yr // 4 - yr // 100 + yr // 400 - 32045
+        
+        # Posisi dalam siklus 60 jiazi
+        jiazi_pos = (jdn - 2450084 + 40) % 60
+        
+        # Xun Shou: awal dasarian = jiazi_pos // 10 * 10
+        xun_start = (jiazi_pos // 10) * 10
+        
+        # Cari void branches dari VOID_GROUPS_LIUYAO
+        for start_idx, void_branches in VOID_GROUPS_LIUYAO:
+            if start_idx == xun_start:
+                return void_branches
+        
+        # Fallback (seharusnya tidak terjadi)
+        return ['戌', '亥']
+
+    def _assign_relatives(
+        self,
+        lines: list,
+        body_element: str,
+        query_date: datetime = None,  # ← TAMBAH PARAMETER INI
+    ) -> list:
+        """
+        Assign 6 relatives ke 6 lines, dengan void check yang dinamis.
+        query_date digunakan untuk kalkulasi void branches yang akurat.
+        """
         relatives = []
         branch_start_idx = 0  # simplified: start from 子
+        
+        # Dynamic void calculation
+        if query_date is not None:
+            void_branches = self._get_void_branches_for_date(query_date)
+        else:
+            void_branches = ['戌', '亥']  # ← KODE LAMA, fallback jika tidak ada date
+
         for i, line_val in enumerate(lines):
             branch = BRANCHES[(branch_start_idx + i) % 12]
             b_elem = BRANCH_ELEMENTS[branch]
             relative = self._get_relative(b_elem, body_element)
-            is_void  = branch in ["戌","亥"]  # simplified void check
+            is_void = branch in void_branches  # ← dynamic, bukan hardcoded
             relatives.append({
-                "position":   i + 1,
-                "branch":     branch,
-                "element":    b_elem,
-                "relative":   relative,
-                "value":      line_val,
+                "position": i + 1,
+                "branch": branch,
+                "element": b_elem,
+                "relative": relative,
+                "value": line_val,
                 "is_changing": line_val in (6, 9),
-                "is_void":     is_void,
+                "is_void": is_void,
+                "void_branches": void_branches,  # ← expose untuk debugging
             })
         return relatives
 
