@@ -1,21 +1,27 @@
 <template>
   <ErrorBoundary>
     <div class="timing-view">
-    <!-- TABS -->
-    <div class="tabs-row">
-      <button 
-        v-for="tab in tabs" 
-        :key="tab.id"
-        class="tb" 
-        :class="{ on: activeTab === tab.id }"
-        @click="activeTab = tab.id"
-      >
-        {{ tab.icon }} {{ tab.label }}
-      </button>
-    </div>
+      <!-- Simple loading indicator -->
+      <div v-if="timingStore.isLoading" class="card" style="text-align:center;padding:20px;margin-bottom:20px;color:var(--txt2)">
+        <div style="font-size:24px;margin-bottom:8px">⟳</div>
+        <div style="font-size:13px">Memuat data Timing Intelligence...</div>
+      </div>
+      
+      <!-- TABS -->
+      <div class="tabs-row">
+        <button 
+          v-for="tab in tabs" 
+          :key="tab.id"
+          class="tb" 
+          :class="{ on: activeTab === tab.id }"
+          @click="activeTab = tab.id"
+        >
+          {{ tab.icon }} {{ tab.label }}
+        </button>
+      </div>
 
-    <!-- TAB: MARKET GLOBAL -->
-    <div v-if="activeTab === 'global'" class="tab-content">
+      <!-- TAB: MARKET GLOBAL -->
+      <div v-if="activeTab === 'global'" class="tab-content active">
       <!-- TIMING HERO -->
       <div class="timing-hero">
         <div class="th-side">
@@ -133,7 +139,7 @@
     </div>
 
     <!-- TAB: TICKER TIMING -->
-    <div v-if="activeTab === 'ticker'" class="tab-content">
+    <div v-if="activeTab === 'ticker'" class="tab-content active">
       <div class="card">
         <div class="sh">
           <div class="sh-icon" style="background:var(--gold-dim)">📈</div>
@@ -177,7 +183,7 @@
     </div>
 
     <!-- TAB: USER × MARKET MATRIX -->
-    <div v-if="activeTab === 'matrix'" class="tab-content">
+    <div v-if="activeTab === 'matrix'" class="tab-content active">
       <div class="card">
         <div class="sh">
           <div class="sh-icon" style="background:var(--violet-dim)">⚡</div>
@@ -205,7 +211,7 @@
     </div>
 
     <!-- TAB: SMC + EW INTEGRATION -->
-    <div v-if="activeTab === 'smc'" class="tab-content">
+    <div v-if="activeTab === 'smc'" class="tab-content active">
       <div class="card">
         <div class="sh">
           <div class="sh-icon" style="background:var(--blue-dim)">🔧</div>
@@ -248,20 +254,21 @@ const tabs = [
 
 // Use data from timing store getters
 const marketScore = computed(() => timingStore.marketScore)
-const personalScore = computed(() => timingStore.bestDay?.score || 24)
+const personalScore = computed(() => timingStore.bestDay?.score ?? null)
 const fusionScore = computed(() => timingStore.fusionScore)
 const gate = computed(() => timingStore.currentGate)
 const nextGate = computed(() => timingStore.nextGate)
 const nextGateTime = computed(() => timingStore.nextGateTime)
-const bestEntry = computed(() => timingStore.bestDay?.date ? formatDate(timingStore.bestDay.date) : 'Jum 27 Mar')
-const bestEntryScore = computed(() => timingStore.bestDay?.score || 67)
-const bestEntryGate = ref('生門') // TODO: Get from timing data
+const bestEntry = computed(() => timingStore.bestDay?.date ? formatDate(timingStore.bestDay.date) : '')
+const bestEntryScore = computed(() => timingStore.bestDay?.score ?? null)
+const bestEntryGate = ref(null) // TODO: Get from timing data
 
 const indices = computed(() => timingStore.indices)
 
 // UI computed properties based on real data
 const marketColor = computed(() => {
   const score = marketScore.value
+  if (score === null || score === undefined) return 'var(--gray)'
   if (score >= 70) return 'var(--green)'
   if (score >= 50) return 'var(--teal)'
   return 'var(--amber)'
@@ -269,6 +276,7 @@ const marketColor = computed(() => {
 
 const personalColor = computed(() => {
   const score = personalScore.value
+  if (score === null || score === undefined) return 'var(--gray)'
   if (score >= 70) return 'var(--green)'
   if (score >= 50) return 'var(--teal)'
   if (score >= 30) return 'var(--amber)'
@@ -277,6 +285,7 @@ const personalColor = computed(() => {
 
 const fusionColor = computed(() => {
   const score = fusionScore.value
+  if (score === null || score === undefined) return 'var(--gray)'
   if (score >= 70) return 'var(--green)'
   if (score >= 50) return 'var(--teal)'
   return 'var(--amber)'
@@ -284,6 +293,7 @@ const fusionColor = computed(() => {
 
 const marketPhase = computed(() => {
   const score = marketScore.value
+  if (score === null || score === undefined) return ''
   if (score >= 70) return '★ Bullish · Momentum'
   if (score >= 50) return '⚖ Neutral · Sideways Bias'
   return '⚠ Risk-Off · Correction'
@@ -291,13 +301,19 @@ const marketPhase = computed(() => {
 
 const personalPhase = computed(() => {
   const score = personalScore.value
+  if (score === null || score === undefined) return ''
   if (score >= 70) return '★ Strong · Optimal'
   if (score >= 50) return '⚖ Neutral · Normal'
   if (score >= 30) return '⚠ Weak · Caution'
   return '⛔ VETO · 死門'
 })
 
-const isVeto = computed(() => personalScore.value < 30 || gate.value === '死門')
+const isVeto = computed(() => {
+  const score = personalScore.value
+  const currentGate = gate.value
+  if (score === null || currentGate === null) return false
+  return score < 30 || currentGate === '死門'
+})
 
 const fibonacciZone = computed(() => {
   const score = fusionScore.value
@@ -344,16 +360,8 @@ const reversalConditions = ref([
 // Forecast from timing store
 const forecast = computed(() => {
   if (!timingStore.userForecast || timingStore.userForecast.length === 0) {
-    // Fallback dummy data
-    return [
-      { dow: 'MIN', date: '22/3', score: 24, zone: 'Deep Value', icon: '⛔', gate: '死門', color: 'var(--red)', class: 'today' },
-      { dow: 'SEN', date: '23/3', score: 41, zone: 'Recovery', icon: '⚠', gate: '杜門', color: 'var(--amber)', class: '' },
-      { dow: 'SEL', date: '24/3', score: 46, zone: 'Neutral', icon: '◐', gate: '休門', color: 'var(--amber)', class: '' },
-      { dow: 'RAB', date: '25/3', score: 15, zone: 'Deep', icon: '⛔', gate: '死門', color: 'var(--red)', class: 'danger' },
-      { dow: 'KAM', date: '26/3', score: 15, zone: 'Deep', icon: '⛔', gate: '死門', color: 'var(--red)', class: 'danger' },
-      { dow: 'JUM', date: '27/3', score: 67, zone: '★ Golden', icon: '🟢', gate: '生門', color: 'var(--green)', class: 'golden' },
-      { dow: 'SAB', date: '28/3', score: 61, zone: 'Momentum', icon: '●', gate: '開門', color: 'var(--teal)', class: '' }
-    ]
+    // No fallback dummy data - return empty array
+    return []
   }
   
   // Map API forecast to UI format
@@ -717,4 +725,9 @@ onMounted(async () => {
 .matrix-cell.neutral { background: var(--surf); }
 .matrix-cell.caution { background: var(--amber-dim); border-color: var(--amber); }
 .matrix-cell.avoid { background: var(--red-dim); border-color: var(--red); }
+
+/* Fix tab-content visibility */
+.tab-content {
+  display: block !important;
+}
 </style>

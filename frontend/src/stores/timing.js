@@ -52,56 +52,51 @@ export const useTimingStore = defineStore('timing', () => {
     return [...f].sort((a, b) => b.cosmic_score - a.cosmic_score)[0]
   })
 
-  // Market data getters
+  // Market data getters - NO DEFAULT VALUES
   const marketScore = computed(() => {
-    return marketGlobal.value?.global_score || 50
+    return marketGlobal.value?.global_score ?? null
   })
 
   const marketSentiment = computed(() => {
-    return marketGlobal.value?.sentiment || 'NEUTRAL'
+    return marketGlobal.value?.sentiment ?? null
   })
 
   const indices = computed(() => {
-    // Default indices with fallback
-    const defaultIndices = {
-      SPX: marketIndices.value.SPX?.cosmic_score || 52,
-      HSI: marketIndices.value.HSI?.cosmic_score || 56,
-      IDX: marketIndices.value.IDX?.cosmic_score || 68,
-      IXIC: marketIndices.value.IXIC?.cosmic_score || 61,
-      DXY: marketIndices.value.DXY?.cosmic_score || 72,
-      BTC: marketIndices.value.BTC?.cosmic_score || 41
-    }
+    const result = {}
     
-    // Try to get from marketGlobal indices
+    // Get from marketGlobal indices first
     if (marketGlobal.value?.indices) {
       const globalIndices = marketGlobal.value.indices
-      return {
-        SPX: globalIndices.SPX?.cosmic_score || defaultIndices.SPX,
-        HSI: marketIndices.value.HSI?.cosmic_score || defaultIndices.HSI, // HSI mungkin tidak ada di global
-        IDX: marketIndices.value.IDX?.cosmic_score || defaultIndices.IDX,
-        IXIC: globalIndices.NDX?.cosmic_score || defaultIndices.IXIC,
-        DXY: marketIndices.value.DXY?.cosmic_score || defaultIndices.DXY,
-        BTC: marketIndices.value.BTC?.cosmic_score || defaultIndices.BTC
-      }
+      if (globalIndices.SPX?.cosmic_score !== undefined) result.SPX = globalIndices.SPX.cosmic_score
+      if (globalIndices.NDX?.cosmic_score !== undefined) result.IXIC = globalIndices.NDX.cosmic_score
     }
     
-    return defaultIndices
+    // Get from individual marketIndices
+    if (marketIndices.value.HSI?.cosmic_score !== undefined) result.HSI = marketIndices.value.HSI.cosmic_score
+    if (marketIndices.value.IDX?.cosmic_score !== undefined) result.IDX = marketIndices.value.IDX.cosmic_score
+    if (marketIndices.value.DXY?.cosmic_score !== undefined) result.DXY = marketIndices.value.DXY.cosmic_score
+    if (marketIndices.value.BTC?.cosmic_score !== undefined) result.BTC = marketIndices.value.BTC.cosmic_score
+    
+    return result
   })
 
   const currentGate = computed(() => {
-    return gateData.value?.current_gate || '死門'
+    return gateData.value?.current_gate ?? null
   })
 
   const nextGate = computed(() => {
-    return gateData.value?.next_gate || '休門'
+    return gateData.value?.next_gate ?? null
   })
 
   const nextGateTime = computed(() => {
-    return gateData.value?.next_gate_time || '18:00 WIB'
+    return gateData.value?.next_gate_time ?? null
   })
 
   const fusionScore = computed(() => {
-    return Math.round((marketScore.value + (bestDay.value?.score || 24)) / 2)
+    const market = marketScore.value
+    const personal = bestDay.value?.score
+    if (market === null || personal === null || personal === undefined) return null
+    return Math.round((market + personal) / 2)
   })
 
   // ── Alias for compatibility with timingStore.js ───────────────────────────
@@ -121,9 +116,13 @@ export const useTimingStore = defineStore('timing', () => {
     forecastError.value   = null
     forecastDays.value    = days
     try {
+      console.log('Fetching user forecast...')
+      // Use absolute path to ensure correct endpoint
       const res = await api.get(`/timing/forecast/user?days=${days}`)
+      console.log('User forecast response:', JSON.stringify(res, null, 2))
       userForecast.value = res.forecast || []
     } catch (e) {
+      console.error('User forecast error:', e)
       forecastError.value = e.response?.data?.detail || 'Gagal memuat forecast energi'
       userForecast.value  = []
     } finally {
@@ -173,7 +172,9 @@ export const useTimingStore = defineStore('timing', () => {
     marketLoading.value = true
     marketError.value   = null
     try {
+      console.log('Fetching market global...')
       const res = await api.get('/market-cosmic/global')
+      console.log('Market global response:', JSON.stringify(res, null, 2))
       marketGlobal.value = res
       
       // Also fetch individual indices that might not be in global response
@@ -203,7 +204,7 @@ export const useTimingStore = defineStore('timing', () => {
     gateError.value   = null
     try {
       // Try to get gate data from energy or timing endpoints
-      // For now, use mock or get from user forecast
+      // For now, get from user forecast if available
       if (userForecast.value && userForecast.value.length > 0) {
         const todayForecast = userForecast.value.find(f => {
           const today = new Date().toISOString().split('T')[0]
@@ -211,21 +212,15 @@ export const useTimingStore = defineStore('timing', () => {
         })
         if (todayForecast) {
           gateData.value = {
-            current_gate: todayForecast.gate || '死門',
-            next_gate: '休門', // Default
-            next_gate_time: '18:00 WIB'
+            current_gate: todayForecast.gate || null,
+            next_gate: null,
+            next_gate_time: null
           }
         }
       }
       
-      // If still no data, set defaults
-      if (!gateData.value) {
-        gateData.value = {
-          current_gate: '死門',
-          next_gate: '休門',
-          next_gate_time: '18:00 WIB'
-        }
-      }
+      // If still no data, leave gateData.value as null
+      // No default values
     } catch (e) {
       gateError.value = e.message || 'Gagal memuat data gate'
       console.warn('Gate data error:', e)

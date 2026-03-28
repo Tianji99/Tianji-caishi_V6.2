@@ -89,6 +89,12 @@ const routes = [
         meta: { requiresAuth: true, titleKey: 'nav_ticker' }
       },
       {
+        path: '/ticker/:symbol',
+        name: 'ticker-symbol',
+        component: TickerView,
+        meta: { requiresAuth: true, titleKey: 'nav_ticker' }
+      },
+      {
         path: '/screener',
         name: 'screener',
         component: ScreenerView,

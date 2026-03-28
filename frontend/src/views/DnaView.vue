@@ -96,7 +96,7 @@
     </div>
 
     <!-- TAB: FOUR PILLARS -->
-    <div v-if="activeTab === 'pillars'" class="tab-content">
+    <div v-if="activeTab === 'pillars'" class="tab-content active">
       <div class="card">
         <div class="sh">
           <span class="sh-title">命盤 Four Pillars of Destiny — Ba Zi Chart</span>
@@ -145,7 +145,7 @@
     </div>
 
     <!-- TAB: ELEMENT MAP -->
-    <div v-if="activeTab === 'elements'" class="tab-content">
+    <div v-if="activeTab === 'elements'" class="tab-content active">
       <div class="card">
         <div class="sh">
           <span class="sh-title">⚗ Element Map & Balance</span>
@@ -169,7 +169,7 @@
     </div>
 
     <!-- TAB: DA YUN -->
-    <div v-if="activeTab === 'dayun'" class="tab-content">
+    <div v-if="activeTab === 'dayun'" class="tab-content active">
       <div class="card">
         <div class="sh">
           <span class="sh-title">大運 Da Yun (10-Year Cycles)</span>
@@ -190,7 +190,7 @@
     </div>
 
     <!-- TAB: TRADING DNA RULES -->
-    <div v-if="activeTab === 'trading'" class="tab-content">
+    <div v-if="activeTab === 'trading'" class="tab-content active">
       <div class="card">
         <div class="sh">
           <span class="sh-title">🎯 Trading DNA Rules</span>
@@ -211,7 +211,7 @@
     </div>
 
     <!-- TAB: ASSET RESONANCE -->
-    <div v-if="activeTab === 'assets'" class="tab-content">
+    <div v-if="activeTab === 'assets'" class="tab-content active">
       <div class="card">
         <div class="sh">
           <span class="sh-title">🧲 Asset Resonance</span>
@@ -231,7 +231,7 @@
     </div>
 
     <!-- TAB: SHEN SHA -->
-    <div v-if="activeTab === 'shensha'" class="tab-content">
+    <div v-if="activeTab === 'shensha'" class="tab-content active">
       <div class="card">
         <div class="sh">
           <span class="sh-title">✨ Shen Sha (神煞) Stars</span>
@@ -408,34 +408,28 @@ const pillars = computed(() => {
   }
 })
 
-// Element data transformation
+// Element data transformation - NO MOCK DATA
 const elements = computed(() => {
   if (elementMapData.value.length > 0) {
     return elementMapData.value.map(el => ({
-      name: el.name || 'Unknown',
+      name: el.name || '',
       icon: getElementIcon(el.name),
       percentage: el.percentage || 0,
       color: getElementColor(el.name)
     }))
   }
   
-  // Fallback default
-  return [
-    { name: 'Water', icon: '💧', percentage: 25, color: 'var(--blue)' },
-    { name: 'Wood', icon: '🌳', percentage: 15, color: 'var(--green)' },
-    { name: 'Fire', icon: '🔥', percentage: 30, color: 'var(--red)' },
-    { name: 'Earth', icon: '🏔', percentage: 20, color: 'var(--amber)' },
-    { name: 'Metal', icon: '⚙️', percentage: 10, color: 'var(--gray)' }
-  ]
+  // No fallback - return empty array
+  return []
 })
 
 const elementAnalysis = computed(() => {
   if (elementMapData.value.length > 0) {
     const maxEl = elementMapData.value.reduce((max, el) => el.percentage > max.percentage ? el : max, {percentage: 0})
-    const ug = profile.value.useful_god || 'Water'
+    const ug = profile.value.useful_god || ''
     return `Dominasi ${maxEl.name} (${maxEl.percentage}%) dengan ${ug} sebagai Useful God.`
   }
-  return 'Dominasi Fire (30%) dengan Water (25%) sebagai Useful God. Earth (20%) memberikan stabilisasi. Metal lemah (10%) — perlu aset Metal untuk balance.'
+  return '' // No mock analysis
 })
 
 // Da Yun data transformation
@@ -502,24 +496,19 @@ const resonantAssets = computed(() => {
   ]
 })
 
-// Shen Sha data transformation
+// Shen Sha data transformation - NO MOCK DATA
 const shensha_stars = computed(() => {
   if (shenShaStars.value.length > 0) {
     return shenShaStars.value.map(star => ({
       name: star.name || '',
-      pillar: star.pillar || 'Unknown',
+      pillar: star.pillar || '',
       type: getStarType(star.effect_type),
       effect: star.effect || star.description || ''
     }))
   }
   
-  // Fallback default
-  return [
-    { name: '天乙貴人', pillar: 'Year, Hour', type: 'noble', effect: 'Divine noble star — brings opportunities & protection.' },
-    { name: '文昌', pillar: 'Month', type: 'academic', effect: 'Academic star — good for analysis & research.' },
-    { name: '羊刃', pillar: 'Day', type: 'blade', effect: 'Yang Blade — aggressive energy, needs careful channeling.' },
-    { name: '桃花', pillar: 'Hour', type: 'peach', effect: 'Peach Blossom — social connections & networking.' }
-  ]
+  // No fallback - return empty array
+  return []
 })
 
 // Helper functions

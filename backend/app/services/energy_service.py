@@ -12,7 +12,7 @@
 #   3. Setiap engine init dibungkus try/except
 #   4. Detailed traceback logging untuk debug di server
 
-from datetime import datetime, time
+from datetime import datetime, time, date
 from typing import Dict, Optional, Any
 import logging
 import traceback
@@ -128,12 +128,25 @@ class EnergyService:
             current_dt = datetime.now()
 
         try:
-            birth_dt   = self._parse_birth_datetime(profile)
+            # Handle both dict and object
+            if isinstance(profile, dict):
+                birth_date = profile.get('birth_date')
+                birth_time_str = profile.get('birth_time')
+                gender = profile.get('gender', 'male')
+                longitude = profile.get('longitude', 107.0)
+                tz_offset = profile.get('timezone_offset', 7.0)
+                birth_place = profile.get('birth_place', 'Jakarta')
+            else:
+                birth_date = getattr(profile, 'birth_date', None)
+                birth_time_str = getattr(profile, 'birth_time', None)
+                gender = getattr(profile, 'gender', 'male') or 'male'
+                longitude = getattr(profile, 'longitude', 107.0) or 107.0
+                tz_offset = getattr(profile, 'timezone_offset', 7.0) or 7.0
+                birth_place = getattr(profile, 'birth_place', 'Jakarta') or 'Jakarta'
+            
+            # Parse datetime using raw values
+            birth_dt = self._parse_birth_datetime_raw(birth_date, birth_time_str)
             birth_time = birth_dt.time()
-            gender     = getattr(profile,'gender','male') or 'male'
-            longitude  = getattr(profile,'longitude',107.0) or 107.0
-            tz_offset  = getattr(profile,'timezone_offset',7.0) or 7.0
-            birth_place= getattr(profile,'birth_place','Jakarta') or 'Jakarta'
         except Exception as e:
             logger.warning(f"Profile parse: {e}")
             birth_dt=datetime(1990,1,1,12,0); birth_time=time(12,0)
@@ -354,16 +367,84 @@ class EnergyService:
     def _parse_birth_datetime(self, profile:Any) -> datetime:
         birth_date=getattr(profile,'birth_date',None); birth_time=getattr(profile,'birth_time',None)
         if birth_date is None: return datetime(1990,1,1,12,0)
-        if isinstance(birth_date,datetime): dt=birth_date
-        elif hasattr(birth_date,'year'): dt=datetime(birth_date.year,birth_date.month,birth_date.day)
-        else: return datetime(1990,1,1,12,0)
+        
+        # Parse birth_date (could be string, date, or datetime)
+        dt = None
+        if isinstance(birth_date, datetime):
+            dt = birth_date
+        elif isinstance(birth_date, date):
+            dt = datetime(birth_date.year, birth_date.month, birth_date.day)
+        elif isinstance(birth_date, str):
+            try:
+                # Try ISO format "YYYY-MM-DD"
+                from datetime import date as date_class
+                parsed_date = date_class.fromisoformat(birth_date)
+                dt = datetime(parsed_date.year, parsed_date.month, parsed_date.day)
+            except Exception:
+                logger.warning(f"Failed to parse birth_date string: {birth_date}")
+                return datetime(1990,1,1,12,0)
+        elif hasattr(birth_date,'year'):
+            # SQLAlchemy model or similar
+            dt = datetime(birth_date.year, birth_date.month, birth_date.day)
+        else:
+            return datetime(1990,1,1,12,0)
+        
+        # Parse birth_time
         if birth_time:
-            if isinstance(birth_time,time): dt=dt.replace(hour=birth_time.hour,minute=birth_time.minute)
-            elif isinstance(birth_time,str):
-                parts=birth_time.split(':')
-                if len(parts)>=2:
-                    try: dt=dt.replace(hour=int(parts[0]),minute=int(parts[1]))
-                    except: pass
+            if isinstance(birth_time, time):
+                dt = dt.replace(hour=birth_time.hour, minute=birth_time.minute, second=birth_time.second)
+            elif isinstance(birth_time, str):
+                parts = birth_time.split(':')
+                if len(parts) >= 2:
+                    try:
+                        hour = int(parts[0])
+                        minute = int(parts[1])
+                        second = int(parts[2]) if len(parts) >= 3 else 0
+                        dt = dt.replace(hour=hour, minute=minute, second=second)
+                    except Exception:
+                        logger.warning(f"Failed to parse birth_time: {birth_time}")
+                        pass
+        return dt
+
+    def _parse_birth_datetime_raw(self, birth_date, birth_time_str):
+        """Parse birth datetime from raw values (could be None, string, date, datetime)."""
+        from datetime import datetime, date, time
+        if birth_date is None:
+            return datetime(1990,1,1,12,0)
+        
+        dt = None
+        if isinstance(birth_date, datetime):
+            dt = birth_date
+        elif isinstance(birth_date, date):
+            dt = datetime(birth_date.year, birth_date.month, birth_date.day)
+        elif isinstance(birth_date, str):
+            try:
+                # Try ISO format "YYYY-MM-DD"
+                parsed_date = date.fromisoformat(birth_date)
+                dt = datetime(parsed_date.year, parsed_date.month, parsed_date.day)
+            except Exception:
+                logger.warning(f"Failed to parse birth_date string: {birth_date}")
+                return datetime(1990,1,1,12,0)
+        elif hasattr(birth_date, 'year'):
+            dt = datetime(birth_date.year, birth_date.month, birth_date.day)
+        else:
+            return datetime(1990,1,1,12,0)
+        
+        # Parse birth_time
+        if birth_time_str:
+            if isinstance(birth_time_str, time):
+                dt = dt.replace(hour=birth_time_str.hour, minute=birth_time_str.minute, second=birth_time_str.second)
+            elif isinstance(birth_time_str, str):
+                parts = birth_time_str.split(':')
+                if len(parts) >= 2:
+                    try:
+                        hour = int(parts[0])
+                        minute = int(parts[1])
+                        second = int(parts[2]) if len(parts) >= 3 else 0
+                        dt = dt.replace(hour=hour, minute=minute, second=second)
+                    except Exception:
+                        logger.warning(f"Failed to parse birth_time: {birth_time_str}")
+                        pass
         return dt
 
     def fengshui_kua_fallback(self, birth_dt:datetime, gender:str) -> int:
