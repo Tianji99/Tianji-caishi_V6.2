@@ -253,32 +253,48 @@ async def run_backtest(
     db: Session = Depends(get_db)
 ):
     """Run backtest simulation for given parameters."""
-    # Mock backtest results for now
-    import random
+    # Mock backtest results with deterministic calculations
     from datetime import datetime, timedelta
     
-    # Generate mock trades
+    # Generate deterministic mock trades based on ticker hash
     trades = []
     start_date = datetime.utcnow() - timedelta(days=period_days)
     equity = 10000
     equity_curve = [{"date": start_date.date().isoformat(), "equity": equity}]
     
+    # Deterministic seed based on ticker and parameters
+    seed = sum(ord(c) for c in ticker) + period_days + entry_threshold + exit_threshold
+    
     for i in range(1, period_days, 3):
         trade_date = start_date + timedelta(days=i)
-        # Random win/loss
-        is_win = random.random() > 0.4
-        pct = random.uniform(2.5, 8.0) if is_win else random.uniform(-5.0, -1.5)
+        
+        # Deterministic win/loss based on seed and day
+        day_seed = (seed * i) % 1000
+        is_win = (day_seed % 10) > 3  # 70% win rate
+        
+        # Deterministic percentage based on seed
+        pct_seed = (day_seed * 13 + i * 17) % 1000
+        if is_win:
+            pct = 2.5 + (pct_seed % 100) / 1000.0 * 5.5  # 2.5-8.0%
+        else:
+            pct = -1.5 - (pct_seed % 100) / 1000.0 * 3.5  # -1.5 to -5.0%
+        
         equity += equity * (pct / 100)
+        
+        # Deterministic scores
+        entry_seed = (day_seed * 7) % 100
+        exit_seed = (day_seed * 11) % 100
+        duration_seed = (day_seed * 3) % 100
         
         trades.append({
             "id": f"trade_{i}",
             "date": trade_date.date().isoformat(),
             "ticker": ticker,
             "action": "BUY" if is_win else "SELL",
-            "entry_score": entry_threshold + random.randint(-5, 5),
-            "exit_score": exit_threshold + random.randint(-5, 5),
+            "entry_score": entry_threshold + (entry_seed % 11) - 5,  # -5 to +5
+            "exit_score": exit_threshold + (exit_seed % 11) - 5,
             "pct": round(pct, 2),
-            "duration_hours": random.randint(6, 72)
+            "duration_hours": 6 + (duration_seed % 66)  # 6-72 hours
         })
         
         equity_curve.append({
@@ -299,7 +315,7 @@ async def run_backtest(
         "total_trades": len(trades),
         "win_rate": round(len(winning_trades) / len(trades) * 100, 1) if trades else 0,
         "profit_factor": round(sum(t["pct"] for t in winning_trades) / abs(sum(t["pct"] for t in losing_trades)), 2) if losing_trades else 99.9,
-        "max_drawdown": round(random.uniform(5.0, 12.0), 1),
+        "max_drawdown": round(7.5 + (seed % 100) / 100.0 * 4.5, 1),  # Deterministic: 7.5-12.0%
         "total_return_pct": round((equity - 10000) / 10000 * 100, 2),
         "total_return_usd": total_return,
         "trades": trades[-10:],  # last 10 trades
@@ -313,7 +329,7 @@ async def get_suhu_tian_ai(
     current_user: User = Depends(get_current_user)
 ):
     """Suhu Tian AI analyst endpoint."""
-    # Mock AI responses
+    # Deterministic AI responses based on query hash
     responses = [
         "Berdasarkan analisis metafisika hari ini, energi kosmik mendukung sektor **Metal** (gold, banking). Useful God Anda adalah **Metal**, sehingga alignment multiplier 1.2x aktif.",
         "Peringatan: Hari ini terdapat **Veto Day** karena konflik elemen Wood-Earth. Hindari entry baru, fokus pada manage posisi existing.",
@@ -323,14 +339,21 @@ async def get_suhu_tian_ai(
         "Suhu Tian merekomendasikan: **HOLD** posisi Metal assets, **SCALE IN** pada koreksi kecil, **AVOID** sektor Fire (energy) hari ini."
     ]
     
-    import random
-    response = random.choice(responses) if not query else f"Pertanyaan: '{query}'\n\nJawaban: {random.choice(responses)}"
+    # Deterministic selection based on query hash and current hour
+    query_hash = sum(ord(c) for c in query) if query else 0
+    hour = datetime.utcnow().hour
+    seed = (query_hash + hour) % len(responses)
+    
+    response = responses[seed] if not query else f"Pertanyaan: '{query}'\n\nJawaban: {responses[seed]}"
+    
+    # Deterministic confidence based on seed
+    confidence = 75 + (seed * 3) % 18  # 75-92
     
     return {
         "response": response,
         "timestamp": datetime.utcnow().isoformat(),
         "model": "Suhu Tian AI v7.0",
-        "confidence": random.randint(75, 92)
+        "confidence": confidence
     }
 
 

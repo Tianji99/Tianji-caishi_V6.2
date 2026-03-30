@@ -122,31 +122,50 @@ def get_batch_prices(
     """
     Get real-time prices for multiple global indices.
     Used by Market page to load all 6 indices at once.
-    Mock implementation for now.
+    Mock implementation with deterministic pricing based on symbol hash.
     """
-    import random
     symbol_list = [s.strip() for s in symbols.split(",")]
     prices = {}
     
-    mock_prices = {
-        "DJI": 38542.67, "SPX": 5123.45, "NDX": 17890.12,
-        "FTSE": 7689.23, "DAX": 18234.56, "NIKKEI": 38567.89
-    }
-    mock_changes = {
-        "DJI": 0.45, "SPX": 0.32, "NDX": 0.67,
-        "FTSE": -0.12, "DAX": 0.28, "NIKKEI": 0.55
-    }
+    # Deterministic base prices based on symbol hash
+    def get_deterministic_price(symbol: str) -> float:
+        # Simple hash function for deterministic price
+        hash_val = sum(ord(c) for c in symbol.upper())
+        # Base prices for major indices
+        base_prices = {
+            "DJI": 38542.67, "SPX": 5123.45, "NDX": 17890.12,
+            "FTSE": 7689.23, "DAX": 18234.56, "NIKKEI": 38567.89,
+            "HSI": 18456.78, "SHCOMP": 3045.67, "ASX": 7823.45,
+            "CAC": 7489.12, "IBEX": 10234.56, "SENSEX": 72456.78
+        }
+        
+        if symbol in base_prices:
+            return base_prices[symbol]
+        
+        # For unknown symbols, use hash to generate consistent price
+        # Price between 1000 and 50000
+        normalized = (hash_val % 1000) / 1000.0
+        return 1000 + normalized * 49000
+    
+    def get_deterministic_change(symbol: str) -> float:
+        # Deterministic change based on symbol hash and current hour
+        hash_val = sum(ord(c) for c in symbol.upper())
+        hour = datetime.utcnow().hour
+        # Generate consistent change between -1.0 and +1.0
+        change_seed = (hash_val + hour) % 1000
+        normalized = (change_seed - 500) / 500.0
+        return max(-1.0, min(1.0, normalized))
     
     for symbol in symbol_list:
-        price = mock_prices.get(symbol, random.uniform(1000, 50000))
-        change = mock_changes.get(symbol, random.uniform(-1, 1))
+        price = get_deterministic_price(symbol)
+        change = get_deterministic_change(symbol)
         prices[symbol] = {
             "symbol": symbol,
             "price": round(price, 2),
             "change": round(change, 2),
             "change_pct": round(change, 2),
             "timestamp": datetime.utcnow().isoformat(),
-            "source": "mock"
+            "source": "deterministic_mock"
         }
     
     return {
