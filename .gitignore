@@ -1,106 +1,65 @@
+# Backup files
+*.backup.*
+*backup*
+*backup-*
+*backup.*
+*.bak
+*.old
+*.tmp
+
 # Python
 __pycache__/
-*.py[cod]
-*$py.class
-*.so
+*.pyc
+*.pyo
+*.pyd
 .Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-share/python-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-MANIFEST
-
-# Virtual environments
-venv/
 env/
+venv/
+.venv/
 ENV/
-env.bak/
-venv.bak/
-pythonenv*
 
-# Node.js
+# Node
 node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-.pnp/
-.pnp.js
-*.tsbuildinfo
-
-# Frontend build
-frontend/dist/
-frontend/.vite/
-frontend/.cache/
-
-# Environment variables
-.env
-.env.*
-!.env.example
-
-# Secrets
-secrets/
-credentials/
-*.pem
-*.key
-*.crt
-*.p12
-
-# Database
-*.db
-*.sqlite
-*.sqlite3
-
-# Logs
-*.log
-logs/
-nginx/access.log
-nginx/error.log
-install.log
-
-# System files
-.DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-Thumbs.db
+dist/
+build/
 
 # IDE
 .vscode/
 .idea/
 *.swp
 *.swo
-*~
 
-# Backup files
-*.backup
-*.bak
-*.old
+# Logs
+logs/
+*.log
 
-# Temporary files
-tmp/
-temp/
-*.tmp
-*.temp
+# Database
+*.db
+*.sqlite3
 
-# Custom exclusions for TianJi Caishi
-backend/__pycache__/
-backend/app/__pycache__/
-backend/app/*/__pycache__/
-frontend/node_modules/
-frontend/dist/
-.venv/
-venv/
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test files
+test_*.py
+*_test.py
+*_test_*
+
+# Temporary scripts
+raw_price_updater.py
+run_price_updater.sh
+update_*.py
+update_*.sql
+test_*.py
+backup-*.sh

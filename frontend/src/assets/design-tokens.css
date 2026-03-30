@@ -1,0 +1,84 @@
+/* ═══════════════════════════════════════════════════════════════ */
+/* src/assets/design-tokens.css  ← BUAT FILE BARU INI             */
+/* ═══════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ── Brand ─────────────────────────────────────────────── */
+  --c-teal:         #0D7377;
+  --c-teal-light:   #14A0A5;
+  --c-teal-dark:    #0A5B5E;
+  --c-teal-ghost:   rgba(13,115,119,0.1);
+  --c-gold:         #C8860A;
+  --c-gold-light:   #F0A030;
+  --c-gold-ghost:   rgba(200,134,10,0.1);
+
+  /* ── Semantic Signal ────────────────────────────────────── */
+  --c-bullish:      #10B981;
+  --c-bullish-bg:   #0A2A1E;
+  --c-bullish-border:#065F46;
+  --c-neutral:      #D97706;
+  --c-neutral-bg:   #2A1E00;
+  --c-bearish:      #EF4444;
+  --c-bearish-bg:   #2A0A0A;
+  --c-bearish-border:#991B1B;
+  --c-error:        #EF4444;
+  --c-error-ghost:  rgba(239,68,68,0.1);
+  --c-peak:         #7C3AED;
+  --c-peak-bg:      #1A0A35;
+  --c-golden-zone:  #C9A227;
+
+  /* ── Backgrounds ───────────────────────────────────────── */
+  --bg-base:        #0A1628;
+  --bg-card:        #0D1F30;
+  --bg-card-hover:  #0D2A3E;
+  --bg-input:       #0D2A3E;
+  --bg-overlay:     rgba(10,22,40,0.92);
+
+  /* ── Borders ────────────────────────────────────────────── */
+  --border:         #1A3A50;
+  --border-active:  #2A5070;
+  --border-focus:   #0D7377;
+
+  /* ── Typography ─────────────────────────────────────────── */
+  --font-base:      'Segoe UI', -apple-system, sans-serif;
+  --font-mono:      'Consolas', 'Fira Code', monospace;
+  --text-primary:   #E8F7F8;
+  --text-secondary: #AABBCC;
+  --text-muted:     #667788;
+  --text-accent:    #7ECCE0;
+  --text-gold:      #F0A030;
+
+  /* ── Spacing ────────────────────────────────────────────── */
+  --sp-1: 4px;  --sp-2: 8px;   --sp-3: 12px;
+  --sp-4: 16px; --sp-5: 20px;  --sp-6: 24px;
+  --sp-8: 32px; --sp-10: 40px; --sp-12: 48px;
+
+  /* ── Border Radius ──────────────────────────────────────── */
+  --r-sm: 6px; --r-md: 10px; --r-lg: 14px; --r-xl: 20px; --r-full: 9999px;
+
+  /* ── Shadows ────────────────────────────────────────────── */
+  --shadow-sm:   0 2px 8px  rgba(0,0,0,0.3);
+  --shadow-md:   0 4px 20px rgba(0,0,0,0.4);
+  --shadow-lg:   0 8px 40px rgba(0,0,0,0.5);
+  --shadow-teal: 0 0 20px   rgba(13,115,119,0.35);
+  --shadow-gold: 0 0 20px   rgba(200,134,10,0.3);
+  --shadow-glow: 0 0 30px   rgba(13,115,119,0.2);
+
+  /* ── Transitions ────────────────────────────────────────── */
+  --t-fast:   0.15s ease;
+  --t-base:   0.25s ease;
+  --t-slow:   0.4s ease;
+  --t-spring: 0.35s cubic-bezier(0.34,1.56,0.64,1);
+}
+
+/* Light Mode Override */
+[data-theme="light"] {
+  --bg-base:        #F0F4F8;
+  --bg-card:        #FFFFFF;
+  --bg-card-hover:  #F8FAFC;
+  --bg-input:       #F0F4F8;
+  --border:         #D0DCE8;
+  --text-primary:   #1A2A3A;
+  --text-secondary: #445566;
+  --text-muted:     #8899AA;
+}
