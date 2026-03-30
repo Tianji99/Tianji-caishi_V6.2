@@ -66,6 +66,17 @@
       </div>
     </section>
     
+    <!-- Engine Breakdown Visualization -->
+    <section class="breakdown-section">
+      <h2>📊 Engine Contribution Breakdown</h2>
+      <p class="section-desc">Visual breakdown of how each metaphysical engine contributes to the consensus score</p>
+      
+      <EngineBreakdownChart 
+        :engines="engines"
+        :consensus-score="consensusScore"
+      />
+    </section>
+    
     <!-- Fibonacci Zone Bar -->
     <section class="fib-section">
       <h2>📐 Fibonacci Zone Mapping</h2>
@@ -130,6 +141,7 @@ import { useEnergyStore } from '@/stores/energy'
 import { useMarketStore } from '@/stores/market'
 import DualFusionBanner from '@/components/oracle/DualFusionBanner.vue'
 import EngineCard from '@/components/oracle/EngineCard.vue'
+import EngineBreakdownChart from '@/components/oracle/EngineBreakdownChart.vue'
 import QuickStatCard from '@/components/shared/QuickStatCard.vue'
 
 const router = useRouter()
@@ -468,6 +480,24 @@ onMounted(async () => {
   .engines-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Breakdown Section */
+.breakdown-section {
+  margin-bottom: 32px;
+}
+
+.breakdown-section h2 {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 8px 0;
+}
+
+.breakdown-section .section-desc {
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin: 0 0 20px 0;
 }
 
 /* Fibonacci Section */
