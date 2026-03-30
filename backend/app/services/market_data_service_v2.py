@@ -566,21 +566,52 @@ class MarketDataServiceV2:
     
     async def get_global_indices(self) -> Dict[str, Any]:
         """Get global indices data for daily cosmic."""
-        # For now, return mock data
+        # Use MarketCosmicEngine for real cosmic scores
         from datetime import datetime
-        return {
-            "global_score": 62,
-            "sentiment": "BULLISH",
-            "indices": [
-                {"symbol": "DJI", "score": 65},
-                {"symbol": "SPX", "score": 62},
-                {"symbol": "NDX", "score": 68},
-                {"symbol": "HSI", "score": 58},
-                {"symbol": "N225", "score": 61},
-                {"symbol": "DXY", "score": 55}
-            ],
-            "timestamp": datetime.now().isoformat()
-        }
+        from ..engines.market_cosmic_engine import MarketCosmicEngine
+        
+        try:
+            cosmic_engine = MarketCosmicEngine()
+            result = cosmic_engine.score_global_indices()
+            
+            # Transform to expected format for daily_cosmic
+            indices = []
+            for symbol, data in result.get("indices", {}).items():
+                indices.append({
+                    "symbol": symbol,
+                    "score": data.get("cosmic_score", 50),
+                    "name": data.get("name", symbol),
+                    "sentiment": data.get("sentiment", "NEUTRAL")
+                })
+            
+            return {
+                "global_score": result.get("global_score", 62),
+                "sentiment": result.get("sentiment", "NEUTRAL"),
+                "indices": indices,
+                "timestamp": datetime.now().isoformat(),
+                "source": "market_cosmic_engine"
+            }
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.warning(f"MarketCosmicEngine failed in get_global_indices: {e}")
+            
+            # Fallback to deterministic mock
+            from datetime import datetime
+            return {
+                "global_score": 62,
+                "sentiment": "BULLISH",
+                "indices": [
+                    {"symbol": "DJI", "score": 65},
+                    {"symbol": "SPX", "score": 62},
+                    {"symbol": "NDX", "score": 68},
+                    {"symbol": "HSI", "score": 58},
+                    {"symbol": "N225", "score": 61},
+                    {"symbol": "DXY", "score": 55}
+                ],
+                "timestamp": datetime.now().isoformat(),
+                "source": "fallback_mock"
+            }
     
     async def get_price(self, symbol: str) -> Dict[str, Any]:
         """Get price for a symbol."""
