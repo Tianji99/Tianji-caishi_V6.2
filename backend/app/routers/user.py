@@ -27,6 +27,20 @@ def update_me(
     return current_user
 
 
+@router.put("/", response_model=UserResponse)
+def update_me_compat(
+    data: UserUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Compatibility endpoint for frontend that still uses PUT /users/"""
+    for field, value in data.model_dump(exclude_none=True).items():
+        setattr(current_user, field, value)
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+
 @router.get("/", response_model=list[UserResponse])
 def list_users(
     current_user: User = Depends(require_enterprise),

@@ -25,6 +25,17 @@ class TickerRegistry(Base):
     is_active       = Column(Boolean, default=True)
     notes           = Column(Text, nullable=True)
     created_at      = Column(DateTime, default=datetime.utcnow)
+    
+    # New columns added 2026-03-28 for TradingView standard symbols
+    category          = Column(String(20), nullable=True)       # idx, commodity, forex, crypto, us_stock, global_index
+    standard_symbol   = Column(String(50), nullable=True)       # Standard symbol (BBCA.JK, XAUUSD, BTCUSD)
+    datasectors_symbol = Column(String(50), nullable=True)      # DataSectors API symbol (IDX:BBCA, OANDA:XAUUSD)
+    tradingview_symbol = Column(String(50), nullable=True)      # TradingView symbol (same as standard_symbol)
+    last_price        = Column(Float, nullable=True)            # Last fetched price
+    last_updated      = Column(DateTime, nullable=True)         # When price was last updated
+    price_source      = Column(String(20), nullable=True)       # datasectors, yfinance, coingecko, static
+    market_cap        = Column(Float, nullable=True)            # Market capitalization
+    currency          = Column(String(10), default='IDR')       # Currency code
 
     # Relationships
     watchlist_items = relationship("UserWatchlist", back_populates="ticker",

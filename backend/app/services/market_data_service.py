@@ -74,12 +74,57 @@ FALLBACK_PRICES_FILE = os.path.join(os.path.dirname(__file__), '../../data/marke
 
 def load_fallback_prices() -> tuple[dict, dict]:
     """
-    Load prices from JSON file, fallback to STATIC_PRICES if file doesn't exist.
+    Load prices from (1) database ticker_registry, (2) JSON file, (3) STATIC_PRICES.
     Returns (prices_dict, changes_dict).
     """
     prices = STATIC_PRICES.copy()
     changes = STATIC_CHANGE.copy()
     
+    # 1. Try to load from database ticker_registry (most recent prices)
+    try:
+        # Import inside function to avoid circular imports
+        from sqlalchemy import create_engine, text
+        from sqlalchemy.orm import sessionmaker
+        import os
+        from dotenv import load_dotenv
+        
+        # Load environment
+        load_dotenv(os.path.join(os.path.dirname(__file__), '../../.env'))
+        db_url = os.getenv('DATABASE_URL')
+        if db_url:
+            engine = create_engine(db_url)
+            Session = sessionmaker(bind=engine)
+            session = Session()
+            
+            # Query tickers with recent prices
+            query = text("""
+                SELECT symbol, last_price, price_source 
+                FROM ticker_registry 
+                WHERE is_active = TRUE 
+                AND last_price IS NOT NULL 
+                AND last_updated > NOW() - INTERVAL '24 hours'
+            """)
+            result = session.execute(query)
+            db_prices = {}
+            for row in result:
+                symbol = row[0]
+                price = float(row[1]) if row[1] else None
+                source = row[2]
+                if price:
+                    db_prices[symbol] = price
+                    # For changes, use 0.0 as default (we don't have change data in DB)
+                    changes[symbol] = 0.0
+            
+            if db_prices:
+                prices.update(db_prices)
+                logger.info(f"Loaded {len(db_prices)} prices from database ticker_registry")
+            
+            session.close()
+    except Exception as e:
+        logger.debug(f"Could not load prices from database: {e}")
+        # Continue with other sources
+    
+    # 2. Load from JSON file
     if os.path.exists(FALLBACK_PRICES_FILE):
         try:
             with open(FALLBACK_PRICES_FILE, 'r', encoding='utf-8') as f:

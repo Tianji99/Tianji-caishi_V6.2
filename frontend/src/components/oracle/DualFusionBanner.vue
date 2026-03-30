@@ -1,251 +1,490 @@
 <template>
-  <div class="dual-fusion-banner" :class="[scoreTier, { vetoed: isVetoed }]">
-
-    <!-- Left: Personal Energy 60% -->
-    <div class="side-panel personal-panel">
-      <span class="panel-label">Energi Personal</span>
-      <span class="panel-weight">60%</span>
-      <div class="panel-score">{{ personalScore }}</div>
-      <div class="mini-bar-wrap">
-        <div class="mini-bar personal-bar" :style="{ width: personalScore + '%' }" />
+  <div class="dual-fusion-banner">
+    <div class="df-header">
+      <h3>🔥 Dual Fusion Engine</h3>
+      <div class="df-badge" :class="fusionClass">
+        {{ fusionStatus }}
       </div>
-      <span class="panel-tag">Ba Zi · ZiWei · QiMen · dll</span>
     </div>
-
-    <!-- Center: Final Fusion Score -->
-    <div class="center-panel">
-      <div class="fusion-label">天機指數 v7.0</div>
-
-      <!-- Veto state -->
-      <div v-if="isVetoed" class="veto-display">
-        <span class="veto-icon">⛔</span>
-        <span class="veto-text">HOLD — Veto Aktif</span>
-        <p v-for="r in vetoReasons" :key="r" class="veto-reason">{{ r }}</p>
-      </div>
-
-      <!-- Normal state -->
-      <template v-else>
-        <div class="final-score" :class="scoreTier">{{ finalScore }}</div>
-        <div class="signal-row">
-          <span class="signal-emoji">{{ signal?.emoji || '🟡' }}</span>
-          <span class="signal-label">{{ signal?.label || '持有' }}</span>
+    
+    <div class="df-grid">
+      <!-- Personal Energy -->
+      <div class="df-card personal">
+        <div class="dfc-header">
+          <span class="dfc-icon">🧬</span>
+          <div class="dfc-title">
+            <h4>Energi Personal</h4>
+            <span class="dfc-sub">BaZi + Day Master + Useful God</span>
+          </div>
         </div>
-      </template>
-
-      <!-- Fibonacci Zone Badge -->
-      <div class="fib-zone-badge" :style="{ background: fibZoneColor + '22', borderColor: fibZoneColor }">
-        <span class="fib-icon">φ</span>
-        <span class="fib-label">{{ fibZoneLabel }}</span>
-        <span class="fib-score">{{ fibZoneScore }}%</span>
+        <div class="dfc-score">
+          <CosmicScoreRing :score="personalScore" :size="80" strokeW="8" />
+        </div>
+        <div class="dfc-details">
+          <div class="detail-item">
+            <span class="label">Day Master:</span>
+            <span class="value">{{ dayMaster }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="label">Useful God:</span>
+            <span class="value">{{ usefulGod }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="label">Veto Status:</span>
+            <span class="value" :class="{ vetoed: hasVeto }">
+              {{ hasVeto ? '⛔ AKTIF' : '✅ CLEAR' }}
+            </span>
+          </div>
+        </div>
       </div>
-
-      <!-- Fusion composition bar -->
-      <div class="fusion-bar">
-        <div class="fusion-personal" :style="{ width: '60%', background: '#1D9E75' }" />
-        <div class="fusion-market"   :style="{ width: '40%', background: '#BA7517' }" />
+      
+      <!-- Fusion Center -->
+      <div class="df-center">
+        <div class="fusion-icon">⚡</div>
+        <div class="fusion-score">{{ consensusScore }}</div>
+        <div class="fusion-label">Consensus Score</div>
+        <div class="fusion-desc">
+          {{ personalWeight }}% Personal + {{ marketWeight }}% Market
+        </div>
       </div>
-      <div class="fusion-labels">
-        <span style="color:#1D9E75">Personal 60%</span>
-        <span style="color:#BA7517">Market 40%</span>
-      </div>
-
-      <!-- Alignment multiplier -->
-      <div class="alignment-chip" v-if="alignmentDesc">
-        <span class="align-icon">⚖</span>
-        <span class="align-text">{{ alignmentDesc }}</span>
+      
+      <!-- Market Energy -->
+      <div class="df-card market">
+        <div class="dfc-header">
+          <span class="dfc-icon">🌍</span>
+          <div class="dfc-title">
+            <h4>Energi Market</h4>
+            <span class="dfc-sub">Global + Sektor + Fibonacci</span>
+          </div>
+        </div>
+        <div class="dfc-score">
+          <CosmicScoreRing :score="marketScore" :size="80" strokeW="8" />
+        </div>
+        <div class="dfc-details">
+          <div class="detail-item">
+            <span class="label">Global Index:</span>
+            <span class="value">{{ globalScore }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="label">Top Sector:</span>
+            <span class="value">{{ topSector }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="label">Fib Zone:</span>
+            <span class="value">{{ fibZone }}</span>
+          </div>
+        </div>
       </div>
     </div>
-
-    <!-- Right: Market Cosmic 40% -->
-    <div class="side-panel market-panel">
-      <span class="panel-label">Energi Market</span>
-      <span class="panel-weight">40%</span>
-      <div class="panel-score">{{ marketScore }}</div>
-      <div class="mini-bar-wrap">
-        <div class="mini-bar market-bar" :style="{ width: marketScore + '%' }" />
+    
+    <!-- Signal Bar -->
+    <div class="signal-bar" :class="signalClass">
+      <div class="signal-icon">{{ signalIcon }}</div>
+      <div class="signal-text">
+        <strong>{{ signalTitle }}</strong>
+        <span class="signal-sub">{{ signalDescription }}</span>
       </div>
-      <span class="panel-tag">Index Global · Ticker Ba Zi</span>
-    </div>
-
-    <!-- FEMO indicator (bottom strip) -->
-    <div class="femo-strip" v-if="femoValue !== null">
-      <span class="femo-label">FEMO</span>
-      <div class="femo-track">
-        <div class="femo-fill"
-             :style="{ width: Math.abs(femoValue) + '%', background: femoValue >= 0 ? '#22c55e' : '#ef4444', marginLeft: femoValue >= 0 ? '50%' : (50 + femoValue) + '%' }" />
-        <div class="femo-center" />
+      <div class="signal-action" @click="$emit('analyze')">
+        {{ actionText }}
       </div>
-      <span class="femo-val" :class="femoValue >= 0 ? 'positive' : 'negative'">
-        {{ femoValue >= 0 ? '+' : '' }}{{ femoValue }}
-      </span>
-      <span class="femo-interp">{{ femoInterpretation }}</span>
     </div>
-
   </div>
 </template>
 
 <script setup>
 import { computed } from 'vue'
+import CosmicScoreRing from '@/components/shared/CosmicScoreRing.vue'
 
 const props = defineProps({
-  finalScore:      { type: Number,  default: 50 },
-  personalScore:   { type: Number,  default: 50 },
-  marketScore:     { type: Number,  default: 50 },
-  signal:          { type: Object,  default: () => ({}) },
-  isVetoed:        { type: Boolean, default: false },
-  vetoReasons:     { type: Array,   default: () => [] },
-  fibZoneLabel:    { type: String,  default: 'Neutral Zone' },
-  fibZoneScore:    { type: Number,  default: 50 },
-  fibZoneColor:    { type: String,  default: '#6B7280' },
-  alignmentDesc:   { type: String,  default: '' },
-  femoValue:       { type: Number,  default: null },
-  femoInterpretation: { type: String, default: '' },
+  personalScore: { type: Number, default: null },
+  marketScore: { type: Number, default: null },
+  consensusScore: { type: Number, default: null },
+  dayMaster: { type: String, default: 'Metal' },
+  usefulGod: { type: String, default: 'Water' },
+  hasVeto: { type: Boolean, default: false },
+  globalScore: { type: Number, default: 65 },
+  topSector: { type: String, default: 'Water' },
+  fibZone: { type: String, default: 'GOLDEN' },
+  signal: { type: String, default: 'neutral' } // bullish, neutral, bearish, vetoed
 })
 
-const scoreTier = computed(() => {
-  if (props.isVetoed) return 'vetoed'
-  const s = props.signal?.signal || 'HOLD'
-  if (s === 'STRONG_BUY' || s === 'BUY') return 'bullish'
-  if (s === 'STRONG_SELL' || s === 'SELL') return 'bearish'
-  return 'neutral'
+const emit = defineEmits(['analyze'])
+
+// Computed
+const personalWeight = computed(() => 60)
+const marketWeight = computed(() => 40)
+
+const fusionStatus = computed(() => {
+  const cs = props.consensusScore
+  if (!cs) return 'BELUM DIHITUNG'
+  if (props.hasVeto) return '⛔ VETO ACTIVE'
+  if (cs >= 70) return '🔥 FUSION OPTIMAL'
+  if (cs >= 55) return '⚡ FUSION ACTIVE'
+  return '🔄 FUSION WEAK'
 })
+
+const fusionClass = computed(() => {
+  const cs = props.consensusScore
+  if (props.hasVeto) return 'vetoed'
+  if (cs >= 70) return 'optimal'
+  if (cs >= 55) return 'active'
+  return 'weak'
+})
+
+// Signal
+const signalInfo = computed(() => {
+  const cs = props.consensusScore
+  const veto = props.hasVeto
+  
+  if (veto) {
+    return {
+      icon: '⛔',
+      title: 'VETO ACTIVE — HINDARI TRADING',
+      description: 'Kondisi kosmik tidak kondusif, tahan semua posisi',
+      class: 'vetoed',
+      actionText: 'Lihat Veto Details'
+    }
+  }
+  
+  if (cs >= 70) {
+    return {
+      icon: '🚀',
+      title: 'STRONG BUY — MOMENTUM KUAT',
+      description: 'Energi personal & market selaras, kondisi entry optimal',
+      class: 'bullish',
+      actionText: 'Analisis Peluang'
+    }
+  }
+  
+  if (cs >= 55) {
+    return {
+      icon: '📈',
+      title: 'BUY — KONDISI BAIK',
+      description: 'Energi cukup untuk entry selektif dengan konfirmasi teknikal',
+      class: 'neutral',
+      actionText: 'Cari Setup'
+    }
+  }
+  
+  if (cs >= 45) {
+    return {
+      icon: '⚖️',
+      title: 'HOLD — OBSERVASI',
+      description: 'Energi netral, pertahankan posisi existing',
+      class: 'hold',
+      actionText: 'Monitor Market'
+    }
+  }
+  
+  return {
+    icon: '⚠️',
+    title: 'CAUTION — ENERGI LEMAH',
+    description: 'Kurangi eksposur, hindari posisi baru',
+    class: 'bearish',
+    actionText: 'Risk Review'
+  }
+})
+
+const signalIcon = computed(() => signalInfo.value.icon)
+const signalTitle = computed(() => signalInfo.value.title)
+const signalDescription = computed(() => signalInfo.value.description)
+const signalClass = computed(() => signalInfo.value.class)
+const actionText = computed(() => signalInfo.value.actionText)
 </script>
 
 <style scoped>
 .dual-fusion-banner {
-  display: grid;
-  grid-template-columns: 1fr 1.6fr 1fr;
-  grid-template-rows: auto auto;
-  gap: 0;
-  background: var(--color-bg2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
+  background: linear-gradient(135deg, #0D1F30 0%, #0A2A1E 30%, #1A0A35 100%);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  padding: 24px;
+  margin-bottom: 24px;
   position: relative;
-}
-
-/* Left/Right panels */
-.side-panel {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 18px 12px;
-  gap: 6px;
-}
-.personal-panel { border-right: 1px solid var(--color-border); background: rgba(29,158,117,.04); }
-.market-panel   { border-left:  1px solid var(--color-border); background: rgba(186,117,23,.04); }
-
-.panel-label  { font-size: 11px; color: var(--color-text3); text-transform: uppercase; letter-spacing: 1px; }
-.panel-weight { font-size: 18px; font-weight: 600; color: var(--color-text2); }
-.panel-score  { font-size: 40px; font-weight: 600; }
-.personal-panel .panel-score { color: #1D9E75; }
-.market-panel   .panel-score { color: #BA7517; }
-
-.mini-bar-wrap { width: 100%; height: 6px; background: var(--color-bg3); border-radius: 3px; overflow: hidden; }
-.mini-bar      { height: 100%; border-radius: 3px; transition: width .5s ease; }
-.personal-bar  { background: #1D9E75; }
-.market-bar    { background: #BA7517; }
-.panel-tag     { font-size: 10px; color: var(--color-text3); text-align: center; }
-
-/* Center panel */
-.center-panel {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 18px 16px 12px;
-  gap: 8px;
-  background: var(--color-bg3);
-}
-.fusion-label  { font-size: 11px; color: var(--color-text3); text-transform: uppercase; letter-spacing: 2px; }
-
-.final-score   { font-size: 72px; font-weight: 700; line-height: 1; }
-.bullish .final-score  { color: #22c55e; }
-.bearish .final-score  { color: #ef4444; }
-.neutral .final-score  { color: var(--color-gold); }
-
-.signal-row    { display: flex; align-items: center; gap: 8px; }
-.signal-emoji  { font-size: 22px; }
-.signal-label  { font-size: 18px; font-weight: 500; }
-
-/* Veto display */
-.veto-display  { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.veto-icon     { font-size: 36px; }
-.veto-text     { font-size: 16px; font-weight: 600; color: var(--color-red); }
-.veto-reason   { font-size: 11px; color: var(--color-red); opacity: .8; text-align: center; margin: 0; }
-
-/* Fibonacci zone badge */
-.fib-zone-badge {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: 20px;
-  border: 1px solid;
-  font-size: 12px;
-}
-.fib-icon  { font-weight: 700; }
-.fib-label { font-weight: 500; }
-.fib-score { opacity: .7; }
-
-/* Fusion bar */
-.fusion-bar {
-  display: flex;
-  width: 100%;
-  height: 8px;
-  border-radius: 4px;
   overflow: hidden;
-  margin-top: 4px;
 }
-.fusion-labels {
+
+.dual-fusion-banner::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--c-teal), var(--c-gold), var(--c-peak));
+}
+
+.df-header {
   display: flex;
   justify-content: space-between;
-  width: 100%;
-  font-size: 10px;
+  align-items: center;
+  margin-bottom: 24px;
 }
 
-/* Alignment chip */
-.alignment-chip {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  background: var(--color-bg2);
-  border-radius: 10px;
-  font-size: 11px;
-  color: var(--color-text2);
-  max-width: 220px;
-  text-align: center;
+.df-header h3 {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
 }
 
-/* FEMO strip */
-.femo-strip {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.df-badge {
   padding: 8px 16px;
-  border-top: 1px solid var(--color-border);
-  background: var(--color-bg2);
+  border-radius: var(--r-full);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
 }
-.femo-label { font-size: 11px; font-weight: 600; color: var(--color-text3); width: 44px; }
-.femo-track {
-  flex: 1;
-  height: 6px;
-  background: var(--color-bg3);
-  border-radius: 3px;
-  position: relative;
-  overflow: visible;
-}
-.femo-fill   { position: absolute; height: 100%; border-radius: 3px; transition: all .4s; }
-.femo-center { position: absolute; left: 50%; top: -2px; width: 2px; height: 10px; background: var(--color-border2); border-radius: 1px; }
-.femo-val    { font-size: 13px; font-weight: 600; min-width: 40px; text-align: right; }
-.femo-val.positive { color: #22c55e; }
-.femo-val.negative { color: #ef4444; }
-.femo-interp { font-size: 11px; color: var(--color-text3); flex: 1; }
 
-/* Tier border colors */
-.bullish { border-color: #22c55e; }
-.bearish { border-color: #ef4444; }
-.neutral { border-color: var(--color-gold); }
-.vetoed  { border-color: #6b7280; }
+.df-badge.optimal {
+  background: rgba(124, 58, 237, 0.15);
+  color: var(--c-peak);
+  border: 1px solid rgba(124, 58, 237, 0.4);
+}
+
+.df-badge.active {
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--c-bullish);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.df-badge.weak {
+  background: rgba(217, 119, 6, 0.15);
+  color: var(--c-neutral);
+  border: 1px solid rgba(217, 119, 6, 0.4);
+}
+
+.df-badge.vetoed {
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--c-bearish);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.df-grid {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 30px;
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+@media (max-width: 768px) {
+  .df-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+
+.df-card {
+  background: rgba(10, 22, 40, 0.5);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 20px;
+}
+
+.dfc-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.dfc-icon {
+  font-size: 32px;
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255,255,255,0.05);
+  border-radius: var(--r-md);
+}
+
+.dfc-title h4 {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 4px 0;
+}
+
+.dfc-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  display: block;
+}
+
+.dfc-score {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.dfc-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detail-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+
+.detail-item:last-child {
+  border-bottom: none;
+}
+
+.detail-item .label {
+  color: var(--text-muted);
+}
+
+.detail-item .value {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.detail-item .value.vetoed {
+  color: var(--c-bearish);
+}
+
+.df-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+}
+
+.fusion-icon {
+  font-size: 48px;
+  margin-bottom: 12px;
+}
+
+.fusion-score {
+  font-size: 48px;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1;
+  margin-bottom: 8px;
+}
+
+.fusion-label {
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+.fusion-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 4px 12px;
+  background: rgba(255,255,255,0.05);
+  border-radius: var(--r-full);
+}
+
+/* Signal Bar */
+.signal-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: var(--r-lg);
+  background: rgba(255,255,255,0.05);
+  border: 1px solid transparent;
+}
+
+.signal-bar.bullish {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.signal-bar.neutral {
+  background: rgba(217, 119, 6, 0.1);
+  border-color: rgba(217, 119, 6, 0.3);
+}
+
+.signal-bar.hold {
+  background: rgba(156, 163, 175, 0.1);
+  border-color: rgba(156, 163, 175, 0.3);
+}
+
+.signal-bar.bearish {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.3);
+}
+
+.signal-bar.vetoed {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+.signal-icon {
+  font-size: 28px;
+  flex-shrink: 0;
+}
+
+.signal-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.signal-text strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.signal-sub {
+  display: block;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.signal-action {
+  padding: 10px 20px;
+  background: var(--c-teal);
+  color: white;
+  border: none;
+  border-radius: var(--r-md);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--t-base);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.signal-action:hover {
+  background: var(--c-teal-light);
+}
+
+@media (max-width: 768px) {
+  .dual-fusion-banner {
+    padding: 20px 16px;
+  }
+  
+  .df-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  
+  .signal-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    text-align: center;
+  }
+  
+  .signal-text {
+    text-align: center;
+  }
+}
 </style>

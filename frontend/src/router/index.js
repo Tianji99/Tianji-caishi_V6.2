@@ -1,139 +1,138 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
 
-// Layouts
-import AppLayout from '@/layouts/AppLayout.vue'
-
-// Views (9 pages for V7)
-import OracleView from '@/views/OracleView.vue'
-import MarketView from '@/views/MarketView.vue'
-import WatchlistView from '@/views/WatchlistView.vue'
-import TimingView from '@/views/TimingView.vue'
-import IntelligenceDashboard from '@/views/IntelligenceDashboard.vue'
-import DnaView from '@/views/DnaView.vue'
-import TickerView from '@/views/TickerView.vue'        // New for V7
-import ScreenerView from '@/views/ScreenerView.vue'    // New for V7
-import AnalyticsView from '@/views/AnalyticsView.vue'  // Analytics page
-import ProfileView from '@/views/ProfileView.vue'      // User profile edit
-
-// Auth views
-import LoginView from '@/views/LoginView.vue'
-import RegisterView from '@/views/RegisterView.vue'
+// Lazy load views for better performance
+const HomeView = () => import('@/views/HomeView.vue')
+const OracleView = () => import('@/views/OracleView.vue')
+const MarketView = () => import('@/views/MarketView.vue')
+const TimingView = () => import('@/views/TimingView.vue')
+const ProfileView = () => import('@/views/ProfileView.vue')
+const AnalyticsView = () => import('@/views/AnalyticsView.vue')
+const AIChatView = () => import('@/views/AIChatView.vue')
+const SettingsView = () => import('@/views/SettingsView.vue')
+const LoginView = () => import('@/views/LoginView.vue')
+const RegisterView = () => import('@/views/RegisterView.vue')
+const ResetPasswordView = () => import('@/views/ResetPasswordView.vue')
+const TickerProfileView = () => import('@/views/TickerProfileView.vue')
 
 const routes = [
-  // Auth routes (no layout)
   {
     path: '/login',
     name: 'login',
     component: LoginView,
-    meta: { requiresAuth: false, layout: 'empty' }
+    meta: { title: 'Login', requiresAuth: false, hideSidebar: true }
   },
   {
     path: '/register',
     name: 'register',
     component: RegisterView,
-    meta: { requiresAuth: false, layout: 'empty' }
+    meta: { title: 'Daftar', requiresAuth: false, hideSidebar: true }
   },
-
-  // Main app routes with AppLayout
+  {
+    path: '/reset-password',
+    name: 'reset-password',
+    component: ResetPasswordView,
+    meta: { title: 'Reset Password', requiresAuth: false, hideSidebar: true }
+  },
   {
     path: '/',
-    component: AppLayout,
-    meta: { requiresAuth: true },
-    children: [
-      {
-        path: '',
-        redirect: '/oracle',
-        meta: { requiresAuth: true }
-      },
-      {
-        path: '/oracle',
-        name: 'oracle',
-        component: OracleView,
-        meta: { requiresAuth: true, titleKey: 'nav_oracle' }
-      },
-      {
-        path: '/market',
-        name: 'market',
-        component: MarketView,
-        meta: { requiresAuth: true, titleKey: 'nav_market' }
-      },
-      {
-        path: '/watchlist',
-        name: 'watchlist',
-        component: WatchlistView,
-        meta: { requiresAuth: true, titleKey: 'nav_watchlist' }
-      },
-      {
-        path: '/timing',
-        name: 'timing',
-        component: TimingView,
-        meta: { requiresAuth: true, titleKey: 'nav_timing' }
-      },
-      {
-        path: '/intelligence',
-        name: 'intelligence',
-        component: IntelligenceDashboard,
-        meta: { requiresAuth: true, titleKey: 'nav_intelligence' }
-      },
-      {
-        path: '/dna',
-        name: 'dna',
-        component: DnaView,
-        meta: { requiresAuth: true, titleKey: 'nav_dna' }
-      },
-      {
-        path: '/ticker',
-        name: 'ticker',
-        component: TickerView,
-        meta: { requiresAuth: true, titleKey: 'nav_ticker' }
-      },
-      {
-        path: '/ticker/:symbol',
-        name: 'ticker-symbol',
-        component: TickerView,
-        meta: { requiresAuth: true, titleKey: 'nav_ticker' }
-      },
-      {
-        path: '/screener',
-        name: 'screener',
-        component: ScreenerView,
-        meta: { requiresAuth: true, titleKey: 'nav_screener' }
-      },
-      {
-        path: '/analytics',
-        name: 'analytics',
-        component: AnalyticsView,
-        meta: { requiresAuth: true, titleKey: 'nav_analytics' }
-      },
-      {
-        path: '/profile',
-        name: 'profile',
-        component: ProfileView,
-        meta: { requiresAuth: true, titleKey: 'nav_profile' }
-      },
-      // Legacy routes redirects (maintain compatibility)
-      {
-        path: '/education',
-        redirect: '/intelligence',
-        meta: { requiresAuth: true }
-      }
-    ]
+    name: 'home',
+    component: HomeView,
+    meta: { title: 'Beranda', requiresAuth: true }
+  },
+  {
+    path: '/oracle',
+    name: 'oracle',
+    component: OracleView,
+    meta: { title: 'Oracle', requiresAuth: true }
+  },
+  {
+    path: '/market',
+    name: 'market',
+    component: MarketView,
+    meta: { title: 'Market', requiresAuth: true }
+  },
+  {
+    path: '/timing',
+    name: 'timing',
+    component: TimingView,
+    meta: { title: 'Timing Intelligence', requiresAuth: true }
+  },
+  {
+    path: '/profile',
+    name: 'profile',
+    component: ProfileView,
+    meta: { title: 'Profil Kosmik', requiresAuth: true }
+  },
+  {
+    path: '/analytics',
+    name: 'analytics',
+    component: AnalyticsView,
+    meta: { title: 'Analytics', requiresAuth: true }
+  },
+  {
+    path: '/ai',
+    name: 'ai',
+    component: AIChatView,
+    meta: { title: 'Suhu Tian AI', requiresAuth: true }
+  },
+  {
+    path: '/settings',
+    name: 'settings',
+    component: SettingsView,
+    meta: { title: 'Pengaturan', requiresAuth: true }
+  },
+  {
+    path: '/ticker/:symbol',
+    name: 'ticker-profile',
+    component: TickerProfileView,
+    meta: { title: 'Profil Ticker', requiresAuth: true }
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/'
   }
 ]
 
 const router = createRouter({
   history: createWebHistory(),
-  routes
+  routes,
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) {
+      return savedPosition
+    } else {
+      return { top: 0 }
+    }
+  }
 })
 
-// Navigation guard for auth
+// Authentication guard
 router.beforeEach((to, from, next) => {
-  const authStore = useAuthStore()
+  // Update document title
+  document.title = to.meta.title ? `${to.meta.title} · TianJi CaiShi` : 'TianJi CaiShi'
   
-  if (to.meta.requiresAuth && !authStore.isLoggedIn) {
-    next('/login')
+  // Check if route requires authentication
+  if (to.meta.requiresAuth) {
+    const token = localStorage.getItem('access_token')
+    const user = localStorage.getItem('user')
+    
+    if (token && user) {
+      // User is authenticated
+      try {
+        const userData = JSON.parse(user)
+        // Optional: Check token expiration here
+        next()
+      } catch (err) {
+        // Invalid user data, redirect to login
+        localStorage.removeItem('access_token')
+        localStorage.removeItem('user')
+        next('/login')
+      }
+    } else {
+      // Not authenticated, redirect to login
+      next('/login')
+    }
   } else {
+    // Public route, allow access
     next()
   }
 })

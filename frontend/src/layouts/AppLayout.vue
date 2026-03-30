@@ -1,589 +1,635 @@
 <template>
-  <div class="app-container">
-    <!-- Enhanced Sidebar -->
-    <Sidebar />
-    
-    <!-- Main Content Area -->
-    <div class="main-content" :class="{ 'sidebar-collapsed': !sidebar.open }">
-      <!-- Top Navigation Bar -->
-      <header class="top-nav">
-        <div class="nav-left">
-          <!-- Mobile menu button (hamburger) -->
-          <button 
-            class="mobile-menu-btn"
-            @click="toggleSidebar"
-            :title="sidebar.open ? 'Collapse sidebar' : 'Expand sidebar'"
-            aria-label="Toggle sidebar"
-          >
-            {{ sidebar.open ? '✕' : '☰' }}
-          </button>
-          <div class="nav-title">
-            <h1>{{ pageTitle }}</h1>
-            <span v-if="pageSubtitle" class="sh-sub">{{ pageSubtitle }}</span>
+  <div class="app-layout">
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar" :class="{ collapsed: sidebarCollapsed }">
+      <div class="sidebar-header">
+        <div class="brand">
+          <span class="brand-icon">天</span>
+          <span v-if="!sidebarCollapsed" class="brand-text">機財市</span>
+        </div>
+        <button class="sidebar-toggle" @click="toggleSidebar">
+          {{ sidebarCollapsed ? '›' : '‹' }}
+        </button>
+      </div>
+      
+      <nav class="sidebar-nav">
+        <router-link v-for="nav in navItems" :key="nav.to"
+                     :to="nav.to" class="nav-item"
+                     :class="{ active: $route.path === nav.to || $route.path.startsWith(nav.to + '/') }"
+                     :title="nav.title">
+          <span class="nav-icon">{{ nav.icon }}</span>
+          <span v-if="!sidebarCollapsed" class="nav-label">{{ nav.label }}</span>
+        </router-link>
+      </nav>
+      
+      <div class="sidebar-footer">
+        <div class="user-info">
+          <div class="user-avatar">{{ userInitial }}</div>
+          <div v-if="!sidebarCollapsed" class="user-details">
+            <div class="user-name">{{ userName }}</div>
+            <div class="user-tier">Premium</div>
           </div>
         </div>
-        
-        <div class="nav-right">
-          <!-- Quick Stats -->
-          <div class="quick-stats">
-            <div class="stat-item" v-if="energyStore?.consensusScore">
-              <span class="label">Energi Personal:</span>
-              <span class="value">{{ energyStore.consensusScore }}%</span>
-            </div>
-            <div class="stat-item" v-if="mcStore?.globalScore">
-              <span class="label">Energi Market:</span>
-              <span class="value">{{ mcStore.globalScore }}%</span>
-            </div>
-          </div>
-          
-          <!-- Energy score pill -->
-          <div v-if="energyStore?.consensusScore" class="score-pill sp"
-               :class="energyScoreClass"
-               @click="$router.push('/oracle')" data-tooltip="Energy Score hari ini">
-            <span>☯</span>
-            <span>{{ energyStore.consensusScore }}</span>
-            <span v-if="shortSignal" style="margin-left:4px">{{ shortSignal }}</span>
-          </div>
-          
-          <!-- Market cosmic score -->
-          <div v-if="mcStore?.globalScore" class="score-pill sp"
-               :class="mcSentTier" data-tooltip="Global Cosmic Score">
-            <span>🌍</span>
-            <span>{{ mcStore.globalScore }}</span>
-          </div>
-          
-          <!-- Veto warning -->
-          <div v-if="energyStore?.isVetoed" class="score-pill veto" data-tooltip="Veto aktif — hindari trading">
-            ⛔ VETO
-          </div>
-          
-          <!-- Theme toggle -->
-          <button class="tb-btn" @click="toggleTheme" :data-tooltip="theme === 'dark' ? 'Mode Terang' : 'Mode Gelap'">
-            {{ theme === 'dark' ? '☀️' : '🌙' }}
+        <button v-if="!sidebarCollapsed" class="logout-button" @click="logout">
+          <span class="logout-icon">🚪</span>
+          <span class="logout-text">Keluar</span>
+        </button>
+        <button v-else class="logout-button collapsed" @click="logout" title="Keluar">
+          <span class="logout-icon">🚪</span>
+        </button>
+      </div>
+    </aside>
+    
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-bottom-nav" v-if="isMobile">
+      <router-link v-for="nav in mobileNavItems" :key="nav.to"
+                   :to="nav.to" class="mobile-nav-item"
+                   :class="{ active: $route.path === nav.to }">
+        <span class="mobile-nav-icon">{{ nav.icon }}</span>
+        <span class="mobile-nav-label">{{ nav.label }}</span>
+      </router-link>
+    </nav>
+    
+    <!-- Main Content -->
+    <main class="main-content" :class="{ 'with-sidebar': !isMobile, 'with-bottom-nav': isMobile }">
+      <header class="main-header">
+        <div class="header-left">
+          <button v-if="isMobile" class="mobile-menu-btn" @click="toggleMobileMenu">
+            ☰
           </button>
-          
-          <!-- Notifications -->
-          <NotificationPanel />
-          
-          <!-- Settings -->
-          <SettingsPanel />
-          
-          <!-- Logout -->
-          <button class="tb-btn" @click="handleLogout" data-tooltip="Keluar">
-            <span style="font-size: 14px">🚪</span>
+          <h1 class="page-title">{{ currentPageTitle }}</h1>
+        </div>
+        <div class="header-actions">
+          <button class="theme-toggle" @click="toggleTheme">
+            {{ isDark ? '☀️' : '🌙' }}
           </button>
-          
-          <!-- User Profile -->
-          <div class="user-profile" @click="$router.push('/profile')">
-            <div class="av small">{{ userInitial }}</div>
-            <div class="user-info">
-              <div class="user-name">{{ userName }}</div>
-              <div class="user-tier">{{ userTier }}</div>
-            </div>
+          <div class="quick-score" v-if="currentScore">
+            <span class="score-label">Energi:</span>
+            <span class="score-value">{{ currentScore }}</span>
           </div>
         </div>
       </header>
       
-      <!-- Breadcrumb & Actions -->
-      <div class="page-header">
-        <nav class="breadcrumb">
-          <router-link to="/oracle">Home</router-link>
-          <span class="separator">/</span>
-          <span>{{ currentPage }}</span>
-        </nav>
-        
-        <div class="page-actions">
-          <!-- Additional actions slot -->
-          <slot name="actions"></slot>
-        </div>
+      <div class="page-content">
+        <slot></slot>
       </div>
-      
-      <!-- Page Content -->
-      <main class="page-content">
-        <router-view />
-      </main>
-    </div>
+    </main>
+    
+    <!-- Mobile Sidebar Overlay -->
+    <div v-if="isMobile && mobileMenuOpen" class="mobile-overlay" @click="toggleMobileMenu"></div>
+    
+    <!-- Mobile Sidebar Menu -->
+    <aside v-if="isMobile && mobileMenuOpen" class="mobile-sidebar">
+      <div class="mobile-sidebar-header">
+        <div class="brand">天機財市</div>
+        <button class="close-btn" @click="toggleMobileMenu">✕</button>
+      </div>
+      <nav class="mobile-sidebar-nav">
+        <router-link v-for="nav in navItems" :key="nav.to"
+                     :to="nav.to" class="mobile-nav-item-full"
+                     @click="toggleMobileMenu">
+          <span class="mobile-nav-icon">{{ nav.icon }}</span>
+          <span class="mobile-nav-label">{{ nav.label }}</span>
+        </router-link>
+        <a href="#" class="mobile-nav-item-full" @click.prevent="logout">
+          <span class="mobile-nav-icon">🚪</span>
+          <span class="mobile-nav-label">Keluar</span>
+        </a>
+      </nav>
+    </aside>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
-import Sidebar from './Sidebar.vue'
-import NotificationPanel from '@/components/ui/NotificationPanel.vue'
-import SettingsPanel from '@/components/ui/SettingsPanel.vue'
-import { useEnergyStore } from '@/stores/energy.js'
-import { useMarketCosmicStore } from '@/stores/marketCosmic.js'
-import { useAuthStore } from '@/stores/auth.js'
-import { useSidebarSimple } from "@/composables/useSidebarSimple.js"
-import { useTheme } from '@/composables/useTheme'
 
-// ✅ SAFE: Stores dengan optional chaining fallback
-const route = useRoute?.() ?? {}
-const energyStore = useEnergyStore?.() ?? {}
-const mcStore = useMarketCosmicStore?.() ?? {}
-const authStore = useAuthStore?.() ?? {}
-const sidebar = useSidebarSimple?.() ?? {}
-const { theme, toggleTheme } = useTheme?.() ?? { theme: { value: 'dark' }, toggleTheme: () => {} }
+const route = useRoute()
 
-const PAGE_TITLES = {
-  '/oracle':      { title: '☯ Oracle', sub: 'Sinyal trading kosmik hari ini' },
-  '/market':      { title: '🌍 Market', sub: 'Global indices & aset' },
-  '/watchlist':   { title: '⭐ Watchlist', sub: 'Daftar pantau Anda' },
-  '/timing':      { title: '⏱ Timing Intel', sub: 'Dimensi waktu terbaik' },
-  '/intelligence':{ title: '📊 Intelligence', sub: 'Analitik, Backtest & Risk' },
-  '/analytics':   { title: '📊 Analytics', sub: 'Riwayat dan statistik' },
-  '/dna':         { title: '🧬 Profil Kosmik', sub: 'Identitas metafisika Anda' },
-  '/ticker':      { title: '📈 Ticker Profiler', sub: 'Analisis mendalam per ticker' },
-  '/screener':    { title: '🔍 Multi-Bagger', sub: 'Screener dengan filter kosmik' },
-  '/profile':     { title: '👤 Profil', sub: 'Data pribadi & preferensi' },
-}
+// State
+const sidebarCollapsed = ref(false)
+const mobileMenuOpen = ref(false)
+const isDark = ref(true)
 
-const pageTitle = computed(() => {
-  const matched = Object.keys(PAGE_TITLES).find(path => route.path.startsWith(path))
-  return matched ? PAGE_TITLES[matched].title : '天機財市'
+// Navigation items
+const navItems = [
+  { to: '/', icon: '🏠', label: 'Beranda', title: 'Dashboard' },
+  { to: '/oracle', icon: '🔮', label: 'Oracle', title: 'Energi & Signal' },
+  { to: '/market', icon: '📈', label: 'Market', title: 'Market Data' },
+  { to: '/timing', icon: '⏰', label: 'Timing', title: 'Timing Intelligence' },
+  { to: '/profile', icon: '🧬', label: 'DNA', title: 'Profil Kosmik' },
+  { to: '/analytics', icon: '📊', label: 'Analytics', title: 'Analytics' },
+  { to: '/ai', icon: '🤖', label: 'AI Chat', title: 'Suhu Tian AI' },
+  { to: '/ticker/BBCA', icon: '📊', label: 'Ticker Profile', title: 'Profil Ticker' },
+  { to: '/settings', icon: '⚙️', label: 'Settings', title: 'Pengaturan' }
+]
+
+const mobileNavItems = [
+  { to: '/', icon: '🏠', label: 'Home' },
+  { to: '/oracle', icon: '🔮', label: 'Oracle' },
+  { to: '/market', icon: '📈', label: 'Market' },
+  { to: '/profile', icon: '🧬', label: 'DNA' },
+  { to: '/ai', icon: '🤖', label: 'AI' }
+]
+
+// Computed
+const isMobile = ref(false)
+const currentPageTitle = computed(() => {
+  const item = navItems.find(nav => route.path === nav.to || route.path.startsWith(nav.to + '/'))
+  return item?.title || 'TianJi CaiShi'
 })
 
-const pageSubtitle = computed(() => {
-  const matched = Object.keys(PAGE_TITLES).find(path => route.path.startsWith(path))
-  return matched ? PAGE_TITLES[matched].sub : ''
+const userName = computed(() => {
+  const stored = localStorage.getItem('user')
+  return stored ? JSON.parse(stored).full_name : 'Demo User'
 })
 
-const currentPage = computed(() => {
-  const matched = Object.keys(PAGE_TITLES).find(path => route.path.startsWith(path))
-  return matched ? PAGE_TITLES[matched].title : 'Dashboard'
+const userInitial = computed(() => userName.value.charAt(0).toUpperCase())
+
+const currentScore = computed(() => {
+  // Mock score for now
+  return 72
 })
 
-const shortSignal = computed(() => {
-  const sig = energyStore?.signal?.signal
-  if (!sig) return ''
-  if (sig === 'STRONG_BUY') return 'SBUY'
-  if (sig === 'STRONG_SELL') return 'SSELL'
-  return (sig && typeof sig === 'string') ? sig.slice(0, 4).toUpperCase() : 'N/A'
-})
-
-const energyScoreClass = computed(() => {
-  const score = energyStore?.consensusScore
-  if (!score) return ''
-  if (score >= 70) return 'hi'
-  if (score >= 45) return 'mid'
-  return 'low'
-})
-
-const mcSentTier = computed(() => {
-  const score = mcStore?.globalScore
-  if (!score) return ''
-  if (score >= 65) return 'hi'
-  if (score >= 45) return 'mid'
-  return 'low'
-})
-
-const userInitial = computed(() => {
-  const name = authStore?.userName || authStore?.user?.email?.split('@')?.[0] || 'Admin'
-  return name?.charAt(0)?.toUpperCase() || 'A'
-})
-
-const userName = computed(() => authStore?.userName || authStore?.user?.email?.split('@')?.[0] || 'Admin')
-
-const userTier = computed(() => {
-  const role = authStore?.userRole || authStore?.user?.tier || 'user'
-  return role === 'enterprise' ? 'Enterprise' : role === 'pro' ? 'Pro' : 'Standard'
-})
-
-// Toggle sidebar function for mobile menu button
+// Methods
 function toggleSidebar() {
-  console.log('AppLayout: Mobile menu button clicked, current state:', sidebar?.open?.value)
-  sidebar?.toggle?.()
-  console.log('AppLayout: After toggle, new state:', sidebar?.open?.value)
+  sidebarCollapsed.value = !sidebarCollapsed.value
 }
 
-// Logout function
-function handleLogout() {
-  console.log('AppLayout: Logout clicked')
-  authStore?.logout?.()
+function toggleMobileMenu() {
+  mobileMenuOpen.value = !mobileMenuOpen.value
 }
 
-// Auto-expand sidebar on desktop - DISABLED to respect user preference
-// onMounted(() => {
-//   if (typeof window !== 'undefined' && window.innerWidth > 768) {
-//     if (!sidebar.open.value) {
-//       console.log('AppLayout: Auto-expanding sidebar for desktop')
-//       sidebar.openSidebar?.()
-//     }
-//   }
-// })
+function toggleTheme() {
+  isDark.value = !isDark.value
+  document.documentElement.setAttribute('data-theme', isDark.value ? 'dark' : 'light')
+}
+
+function logout() {
+  if (confirm('Yakin ingin keluar dari akun Anda?')) {
+    localStorage.removeItem('access_token')
+    localStorage.removeItem('user')
+    window.location.href = '/login'
+  }
+}
+
+// Mobile detection
+function checkMobile() {
+  isMobile.value = window.innerWidth <= 768
+  if (!isMobile.value) {
+    mobileMenuOpen.value = false
+  }
+}
+
+// Lifecycle
+onMounted(() => {
+  checkMobile()
+  window.addEventListener('resize', checkMobile)
+  
+  // Set initial theme
+  document.documentElement.setAttribute('data-theme', 'dark')
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', checkMobile)
+})
 </script>
 
 <style scoped>
-.app-container {
+.app-layout {
   display: flex;
-  height: 100vh;
-  background: var(--bg);
-  overflow: hidden;
+  min-height: 100vh;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  position: relative;
 }
 
-.main-content {
-  flex: 1;
-  margin-left: 220px;
+/* Desktop Sidebar */
+.sidebar {
+  width: 220px;
+  background: var(--bg-card);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  transition: margin-left 0.3s ease;
+  transition: width var(--t-base);
+  flex-shrink: 0;
+  position: relative;
+  z-index: 100;
 }
 
-.main-content.sidebar-collapsed {
-  margin-left: 64px;
+.sidebar.collapsed {
+  width: 70px;
 }
 
-.top-nav {
+.sidebar-header {
+  padding: 20px 16px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 16px 24px;
-  background: var(--surf2);
-  border-bottom: 1px solid var(--gold-dim);
-  box-shadow: var(--shadow);
-  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
 }
 
-.nav-left {
+.brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 20px;
+  color: var(--c-teal);
 }
 
-.nav-title {
+.brand-icon {
+  font-size: 24px;
+}
+
+.brand-text {
+  font-size: 18px;
+}
+
+.sidebar-toggle {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sidebar-toggle:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--c-teal);
+}
+
+.sidebar-nav {
+  flex: 1;
+  padding: 16px 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.nav-title h1 {
-  margin: 0;
-  font-size: 24px;
-  color: var(--gold);
-  font-weight: 600;
-}
-
-.nav-title .sh-sub {
-  font-size: 13px;
-  color: var(--txt2);
-  font-weight: 500;
-}
-
-.mobile-menu-btn {
-  display: none; /* Hidden on desktop by default */
-  width: 44px;
-  height: 44px;
-  border: 2px solid var(--gold);
-  background: var(--gold-dim);
-  color: var(--gold);
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 22px;
-  font-weight: bold;
-  transition: all 0.3s ease;
-  align-items: center;
-  justify-content: center;
-}
-
-.mobile-menu-btn:hover {
-  background: var(--gold-glow);
-  border-color: var(--gold2);
-  color: var(--gold2);
-}
-
-.nav-right {
+.nav-item {
   display: flex;
   align-items: center;
-  gap: 16px;
-}
-
-.quick-stats {
-  display: flex;
-  gap: 16px;
-  margin-right: 16px;
-}
-
-.stat-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 100px;
-}
-
-.stat-item .label {
-  font-size: 11px;
-  color: var(--txt2);
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.stat-item .value {
-  font-size: 18px;
-  color: var(--green);
-  font-weight: 600;
-}
-
-.score-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 20px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.score-pill.sp {
-  background: var(--green-dim);
-  color: var(--green);
-  border: 1px solid var(--green-dim);
-}
-
-.score-pill.sp.hi {
-  background: var(--green-dim);
-  color: var(--green);
-  border-color: var(--green);
-}
-
-.score-pill.sp.mid {
-  background: var(--amber-dim);
-  color: var(--amber);
-  border-color: var(--amber-dim);
-}
-
-.score-pill.sp.low {
-  background: var(--red-dim);
-  color: var(--red);
-  border-color: var(--red-dim);
-}
-
-.score-pill.veto {
-  background: var(--red-dim);
-  color: var(--red);
-  border: 1px solid var(--red);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.tb-btn {
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--gold-dim);
-  background: var(--gold-dim);
-  color: var(--gold);
-  border-radius: 6px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.3s ease;
-  font-size: 16px;
-}
-
-.tb-btn:hover {
-  background: var(--gold-glow);
-  border-color: var(--gold);
-}
-
-.user-profile {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  background: var(--gold-dim);
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.user-profile:hover {
-  background: var(--gold-glow);
-}
-
-.user-profile .av.small {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--gold-dim);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: bold;
-  color: var(--gold);
+  gap: 12px;
+  padding: 12px 16px;
+  margin: 0 8px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  border-radius: var(--r-md);
+  transition: all var(--t-base);
   font-size: 14px;
 }
 
-.user-profile .user-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.nav-item:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
 }
 
-.user-profile .user-name {
-  font-size: 13px;
-  color: var(--txt2);
-  font-weight: 500;
+.nav-item.active {
+  background: var(--c-teal-ghost);
+  color: var(--c-teal);
+  font-weight: 600;
+}
+
+.nav-icon {
+  font-size: 18px;
+  width: 24px;
+  text-align: center;
+}
+
+.nav-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-footer {
+  padding: 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.logout-button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  font-size: 14px;
+  transition: all var(--t-base);
+  text-align: left;
+}
+
+.logout-button:hover {
+  background: var(--c-error-ghost);
+  border-color: var(--c-error);
+  color: var(--c-error);
+}
+
+.logout-button.collapsed {
+  justify-content: center;
+  padding: 10px;
+}
+
+.logout-icon {
+  font-size: 16px;
+}
+
+.logout-text {
   white-space: nowrap;
 }
 
-.user-profile .user-tier {
-  font-size: 11px;
-  color: var(--txt2);
-  opacity: 0.7;
-}
-
-.page-header {
+.user-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--c-teal);
+  color: white;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 16px 24px;
-  background: var(--surf);
-  border-bottom: 1px solid var(--gold-dim);
+  justify-content: center;
+  font-weight: 700;
+  font-size: 18px;
   flex-shrink: 0;
 }
 
-.breadcrumb {
+.user-details {
+  min-width: 0;
+}
+
+.user-name {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-tier {
+  font-size: 12px;
+  color: var(--c-gold);
+  background: var(--c-gold-ghost);
+  padding: 2px 8px;
+  border-radius: var(--r-full);
+  display: inline-block;
+  margin-top: 4px;
+}
+
+/* Main Content */
+.main-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  position: relative;
+}
+
+.main-content.with-sidebar {
+  margin-left: 0;
+}
+
+.main-content.with-bottom-nav {
+  padding-bottom: 70px;
+}
+
+.main-header {
+  padding: 16px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-card);
+  position: sticky;
+  top: 0;
+  z-index: 99;
+}
+
+.header-left {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
+  gap: 12px;
 }
 
-.breadcrumb a {
-  color: var(--gold);
-  text-decoration: none;
+.mobile-menu-btn {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  border-radius: var(--r-md);
   cursor: pointer;
-}
-
-.breadcrumb a:hover {
-  text-decoration: underline;
-}
-
-.breadcrumb span {
-  color: var(--txt2);
-}
-
-.breadcrumb .separator {
-  color: var(--txt3);
-  margin: 0 4px;
-}
-
-.page-actions {
+  font-size: 18px;
   display: flex;
-  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+.page-title {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.theme-toggle {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.quick-score {
+  padding: 6px 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  font-size: 14px;
+}
+
+.score-label {
+  color: var(--text-secondary);
+  margin-right: 6px;
+}
+
+.score-value {
+  font-weight: 700;
+  color: var(--c-teal);
 }
 
 .page-content {
   flex: 1;
+  padding: 20px;
   overflow-y: auto;
-  padding: 16px 24px;
-  background: var(--bg);
-  max-width: 100%;
-  font-family: var(--font, 'Outfit', sans-serif);
-  line-height: 1.6;
-  color: var(--txt);
 }
 
-/* Scrollbar styling */
-.page-content::-webkit-scrollbar {
-  width: 8px;
+/* Mobile Bottom Navigation */
+.mobile-bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--bg-card);
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-around;
+  padding: 8px 0;
+  z-index: 1000;
+  backdrop-filter: blur(10px);
 }
 
-.page-content::-webkit-scrollbar-track {
-  background: var(--gold-dim);
+.mobile-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-decoration: none;
+  color: var(--text-secondary);
+  padding: 8px 0;
+  flex: 1;
+  font-size: 12px;
+  gap: 4px;
 }
 
-.page-content::-webkit-scrollbar-thumb {
-  background: var(--gold-glow);
-  border-radius: 4px;
+.mobile-nav-item.active {
+  color: var(--c-teal);
 }
 
-.page-content::-webkit-scrollbar-thumb:hover {
-  background: var(--gold);
+.mobile-nav-icon {
+  font-size: 20px;
 }
 
-/* Mobile Responsiveness */
+.mobile-nav-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Mobile Overlay */
+.mobile-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--bg-overlay);
+  backdrop-filter: blur(4px);
+  z-index: 1001;
+}
+
+/* Mobile Sidebar */
+.mobile-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 280px;
+  background: var(--bg-card);
+  border-right: 1px solid var(--border);
+  z-index: 1002;
+  transform: translateX(0);
+  animation: slideIn 0.3s ease;
+}
+
+@keyframes slideIn {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+.mobile-sidebar-header {
+  padding: 20px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+
+.mobile-sidebar-nav {
+  padding: 16px 0;
+}
+
+.mobile-nav-item-full {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 16px;
+}
+
+.mobile-nav-item-full .mobile-nav-icon {
+  font-size: 22px;
+  width: 30px;
+  text-align: center;
+}
+
+.mobile-nav-item-full .mobile-nav-label {
+  font-size: 16px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.mobile-nav-item-full:hover,
+.mobile-nav-item-full.active {
+  background: var(--bg-card-hover);
+  color: var(--c-teal);
+}
+
+.close-btn {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Responsive */
 @media (max-width: 768px) {
-  .mobile-menu-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(184, 134, 11, 0.3);
-    border-color: #f7b731;
-    color: #f7b731;
-    box-shadow: 0 4px 8px rgba(247, 183, 49, 0.3);
-    margin-right: 8px;
-  }
-  
-  .nav-left {
-    width: 100%;
-    justify-content: flex-start;
-  }
-  
-  .nav-title h1 {
-    font-size: 20px;
-  }
-  
-  .nav-title .sh-sub {
-    font-size: 12px;
+  .sidebar {
+    display: none;
   }
   
   .main-content {
     margin-left: 0;
   }
   
-  .top-nav {
-    flex-direction: row;
-    gap: 12px;
-    padding: 12px 16px;
-  }
-  
-  .nav-right {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
-  
-  .quick-stats,
-  .score-pill {
-    display: none; /* Hide large stats on mobile */
-  }
-  
-  .tb-btn {
-    width: 36px;
-    height: 36px;
-    font-size: 14px;
-  }
-  
-  .user-profile .user-info {
-    display: none; /* Hide user name/tier on mobile */
-  }
-  
-  .av.small {
-    width: 30px;
-    height: 30px;
-    font-size: 12px;
-  }
-  
-  .quick-stats {
-    flex-direction: column;
-    gap: 8px;
-    margin-right: 0;
-  }
-  
-  .stat-item {
-    min-width: auto;
-  }
-  
-  .page-header {
-    flex-direction: column;
-    gap: 12px;
-    align-items: flex-start;
+  .main-header {
     padding: 12px 16px;
   }
   
@@ -592,13 +638,15 @@ function handleLogout() {
   }
 }
 
-@media (min-width: 769px) and (max-width: 1024px) {
-  .quick-stats {
-    display: none;
+@media (min-width: 769px) {
+  .mobile-bottom-nav,
+  .mobile-sidebar,
+  .mobile-overlay {
+    display: none !important;
   }
   
-  .nav-left h1 {
-    font-size: 20px;
+  .mobile-menu-btn {
+    display: none;
   }
 }
 </style>

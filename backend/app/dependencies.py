@@ -50,3 +50,28 @@ def require_enterprise(current_user: User = Depends(get_current_user)) -> User:
             detail="Fitur ini memerlukan akun Enterprise",
         )
     return current_user
+
+
+# WebSocket authentication
+async def get_current_user_ws(token: str, db: Session) -> User:
+    """Authenticate user for WebSocket connections."""
+    try:
+        payload = decode_access_token(token)
+        user_id = payload.get("sub")
+        if not user_id:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid token — sub missing",
+            )
+        user = db.query(User).filter(User.id == user_id, User.is_active == True).first()
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="User not found or inactive",
+            )
+        return user
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Authentication failed: {str(e)}",
+        )

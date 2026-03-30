@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
+    FRONTEND_URL: str = "http://localhost:5173"  # URL frontend for email links
 
     # ── Redis (untuk masa depan) ──────────────────────────
     REDIS_URL: str = "redis://redis:6379"

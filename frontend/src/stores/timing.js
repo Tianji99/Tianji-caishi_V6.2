@@ -1,266 +1,187 @@
-// frontend/src/stores/timing.js
-// FIX v6.3.1 — New store untuk Timing Intel
-// Sebelumnya tidak ada store khusus → TimingView pakai hardcoded data
-// Sekarang: call /timing/forecast/user, /timing/forecast/ticker/{sym}, /timing/intersection
-
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import api from '../api'
+import { timingApi, energyApi } from '@/services/api'
 
 export const useTimingStore = defineStore('timing', () => {
-
-  // ── State ────────────────────────────────────────────────────
-  const userForecast    = ref([])    // 7-30 hari forecast user
-  const tickerForecast  = ref({})    // { BBCA: [...], BBRI: [...] }
-  const intersection    = ref({})    // matrix user × ticker × day
-  const bestWindows     = ref([])    // 2H windows hari ini
-  const marketGlobal    = ref(null)  // Global market cosmic data
-  const marketIndices   = ref({})    // Individual index scores
-  const gateData        = ref(null)  // Qi Men gate data
-
-  const forecastLoading = ref(false)
-  const tickerLoading   = ref({})    // { BBCA: true/false }
-  const marketLoading   = ref(false)
-  const gateLoading     = ref(false)
-  const forecastError   = ref(null)
-  const marketError     = ref(null)
-  const gateError       = ref(null)
-
-  const forecastDays    = ref(7)     // 7 atau 30
-  const selectedTicker  = ref(null)  // ticker dipilih di Dimensi Ticker tab
-
-  // ── Getters ──────────────────────────────────────────────────
-  const bestDay = computed(() => {
-    if (!userForecast.value || !userForecast.value.length) return null
-    return [...userForecast.value].sort((a, b) => b.score - a.score)[0]
-  })
-
-  const worstDay = computed(() => {
-    if (!userForecast.value || !userForecast.value.length) return null
-    return [...userForecast.value].sort((a, b) => a.score - b.score)[0]
-  })
-
-  const calendarData = computed(() => userForecast.value)
-
-  const selectedTickerForecast = computed(() =>
-    selectedTicker.value ? (tickerForecast.value[selectedTicker.value] || []) : []
-  )
-
-  const selectedTickerBestDay = computed(() => {
-    const f = selectedTickerForecast.value
-    if (!f || !f.length) return null
-    return [...f].sort((a, b) => b.cosmic_score - a.cosmic_score)[0]
-  })
-
-  // Market data getters - NO DEFAULT VALUES
-  const marketScore = computed(() => {
-    return marketGlobal.value?.global_score ?? null
-  })
-
-  const marketSentiment = computed(() => {
-    return marketGlobal.value?.sentiment ?? null
-  })
-
-  const indices = computed(() => {
-    const result = {}
-    
-    // Get from marketGlobal indices first
-    if (marketGlobal.value?.indices) {
-      const globalIndices = marketGlobal.value.indices
-      if (globalIndices.SPX?.cosmic_score !== undefined) result.SPX = globalIndices.SPX.cosmic_score
-      if (globalIndices.NDX?.cosmic_score !== undefined) result.IXIC = globalIndices.NDX.cosmic_score
+  // State
+  const forecastData = ref(null)
+  const fibonacciData = ref(null)
+  const reversalSignals = ref(null)
+  const qimenCalendar = ref(null)
+  const loading = ref(false)
+  const error = ref(null)
+  
+  // Getters - 7-Day Forecast
+  const sevenDayForecast = computed(() => {
+    if (!forecastData.value?.forecast) {
+      // Return empty array if no data
+      return []
     }
     
-    // Get from individual marketIndices
-    if (marketIndices.value.HSI?.cosmic_score !== undefined) result.HSI = marketIndices.value.HSI.cosmic_score
-    if (marketIndices.value.IDX?.cosmic_score !== undefined) result.IDX = marketIndices.value.IDX.cosmic_score
-    if (marketIndices.value.DXY?.cosmic_score !== undefined) result.DXY = marketIndices.value.DXY.cosmic_score
-    if (marketIndices.value.BTC?.cosmic_score !== undefined) result.BTC = marketIndices.value.BTC.cosmic_score
-    
-    return result
+    // Map API data to frontend format
+    return forecastData.value.forecast.map(item => ({
+      day: item.day_name,
+      date: item.date.split('-').slice(1).join('/'), // Convert YYYY-MM-DD to MM/DD
+      score: item.score,
+      element: getElementFromScore(item.score),
+      gate: item.gate,
+      star: getStarFromScore(item.score),
+      trend: getTrendFromScore(item.score),
+      is_vetoed: item.is_vetoed,
+      veto_reasons: item.veto_reasons,
+      forecast_type: item.forecast_type,
+      forecast_color: item.forecast_color
+    }))
   })
-
-  const currentGate = computed(() => {
-    return gateData.value?.current_gate ?? null
+  
+  // Fibonacci zones
+  const fibonacciZones = computed(() => {
+    return fibonacciData.value?.zones || []
   })
-
-  const nextGate = computed(() => {
-    return gateData.value?.next_gate ?? null
+  
+  // Current zone
+  const currentZone = computed(() => {
+    // Use API data if available
+    const currentScore = fibonacciData.value?.current_score
+    if (currentScore === undefined || currentScore === null) return 'NO DATA'
+    if (currentScore >= 78.6) return 'PEAK ZONE'
+    if (currentScore >= 61.8) return 'GOLDEN ZONE'
+    if (currentScore >= 50) return 'MOMENTUM ZONE'
+    if (currentScore >= 38.2) return 'NEUTRAL ZONE'
+    if (currentScore >= 23.6) return 'RECOVERY ZONE'
+    return 'DEEP VALUE ZONE'
   })
-
-  const nextGateTime = computed(() => {
-    return gateData.value?.next_gate_time ?? null
+  
+  // Reversal signals
+  const reversalSignalsList = computed(() => {
+    return reversalSignals.value?.signals || []
   })
-
-  const fusionScore = computed(() => {
-    const market = marketScore.value
-    const personal = bestDay.value?.score
-    if (market === null || personal === null || personal === undefined) return null
-    return Math.round((market + personal) / 2)
+  
+  // Qi Men Calendar
+  const qimenDays = computed(() => {
+    return qimenCalendar.value?.days || []
   })
-
-  // ── Alias for compatibility with timingStore.js ───────────────────────────
-  const isLoading   = computed(() => forecastLoading.value)
-  const matrix      = computed(() => intersection.value)
-  const matrixData  = computed(() => intersection.value)
-  const matrixDates = computed(() => Object.keys(intersection.value).sort())
-  const hasForecast = computed(() => userForecast.value && userForecast.value.length > 0)
-  const forecastDaysArray = computed(() => userForecast.value) // alias for forecastDays (which is a number in this store)
-  // Note: original forecastDays is a ref number (7 or 30), not array
-  // Components expecting forecastDays as array should use forecastDaysArray
-
-  // ── Actions ──────────────────────────────────────────────────
-
-  async function fetchUserForecast(days = 7) {
-    forecastLoading.value = true
-    forecastError.value   = null
-    forecastDays.value    = days
+  
+  // Actions
+  async function fetchForecast() {
     try {
-      console.log('Fetching user forecast...')
-      // Use absolute path to ensure correct endpoint
-      const res = await api.get(`/timing/forecast/user?days=${days}`)
-      console.log('User forecast response:', JSON.stringify(res, null, 2))
-      userForecast.value = res.forecast || []
-    } catch (e) {
-      console.error('User forecast error:', e)
-      forecastError.value = e.response?.data?.detail || 'Gagal memuat forecast energi'
-      userForecast.value  = []
+      loading.value = true
+      error.value = null
+      const data = await timingApi.getUserForecast(7)
+      forecastData.value = data
+      return data
+    } catch (err) {
+      error.value = err.message
+      console.error('Failed to fetch forecast:', err)
+      throw err
     } finally {
-      forecastLoading.value = false
+      loading.value = false
     }
   }
-
-  async function fetchTickerForecast(symbol, days = 7) {
-    if (!symbol) return
-    const sym = symbol.toUpperCase()
-    tickerLoading.value[sym] = true
+  
+  async function fetchFibonacciData() {
     try {
-      const res = await api.get(`/timing/forecast/ticker/${sym}?days=${days}`)
-      tickerForecast.value = {
-        ...tickerForecast.value,
-        [sym]: res.forecast || [],
-      }
-      // Auto-select ticker ini
-      selectedTicker.value = sym
-    } catch (e) {
-      console.warn(`Ticker forecast ${sym}:`, e.message)
-      tickerForecast.value[sym] = []
+      loading.value = true
+      error.value = null
+      const data = await timingApi.getFibonacciAnalysis()
+      fibonacciData.value = data
+      return data
+    } catch (err) {
+      error.value = err.message
+      console.error('Failed to fetch fibonacci data:', err)
+      throw err
     } finally {
-      tickerLoading.value[sym] = false
+      loading.value = false
     }
   }
-
-  async function fetchIntersection() {
+  
+  async function fetchReversalSignals() {
     try {
-      const res = await api.get('/timing/intersection')
-      intersection.value = res.matrix || {}
-    } catch (e) {
-      console.warn('Intersection error:', e.message)
-    }
-  }
-
-  async function fetchBestWindows() {
-    try {
-      const res = await api.get('/timing/best-windows')
-      bestWindows.value = res.windows || []
-    } catch (e) {
-      console.warn('Best windows error:', e.message)
-    }
-  }
-
-  async function fetchMarketGlobal() {
-    marketLoading.value = true
-    marketError.value   = null
-    try {
-      console.log('Fetching market global...')
-      const res = await api.get('/market-cosmic/global')
-      console.log('Market global response:', JSON.stringify(res, null, 2))
-      marketGlobal.value = res
-      
-      // Also fetch individual indices that might not be in global response
-      const indexSymbols = ['HSI', 'IDX', 'DXY', 'BTC']
-      const promises = indexSymbols.map(async (symbol) => {
-        try {
-          const tickerRes = await api.get(`/market-cosmic/ticker/${symbol}`)
-          marketIndices.value = {
-            ...marketIndices.value,
-            [symbol]: tickerRes
-          }
-        } catch (e) {
-          console.warn(`Market cosmic for ${symbol}:`, e.message)
-        }
-      })
-      await Promise.allSettled(promises)
-    } catch (e) {
-      marketError.value = e.response?.data?.detail || 'Gagal memuat data pasar global'
-      console.warn('Market cosmic error:', e.message)
+      loading.value = true
+      error.value = null
+      const data = await timingApi.getReversalSignals()
+      reversalSignals.value = data
+      return data
+    } catch (err) {
+      error.value = err.message
+      console.error('Failed to fetch reversal signals:', err)
+      throw err
     } finally {
-      marketLoading.value = false
+      loading.value = false
     }
   }
-
-  async function fetchGateData() {
-    gateLoading.value = true
-    gateError.value   = null
+  
+  async function fetchQimenCalendar() {
     try {
-      // Try to get gate data from energy or timing endpoints
-      // For now, get from user forecast if available
-      if (userForecast.value && userForecast.value.length > 0) {
-        const todayForecast = userForecast.value.find(f => {
-          const today = new Date().toISOString().split('T')[0]
-          return f.date === today
-        })
-        if (todayForecast) {
-          gateData.value = {
-            current_gate: todayForecast.gate || null,
-            next_gate: null,
-            next_gate_time: null
-          }
-        }
-      }
-      
-      // If still no data, leave gateData.value as null
-      // No default values
-    } catch (e) {
-      gateError.value = e.message || 'Gagal memuat data gate'
-      console.warn('Gate data error:', e)
+      loading.value = true
+      error.value = null
+      const data = await timingApi.getQimenCalendar()
+      qimenCalendar.value = data
+      return data
+    } catch (err) {
+      error.value = err.message
+      console.error('Failed to fetch Qi Men calendar:', err)
+      throw err
     } finally {
-      gateLoading.value = false
+      loading.value = false
     }
   }
-
-  // Fetch semua untuk init halaman Timing Intel
-  async function fetchAll(days = 7) {
-    await Promise.allSettled([
-      fetchUserForecast(days),
-      fetchMarketGlobal(),
-      fetchGateData(),
-      fetchBestWindows(),
+  
+  // Helper functions for data mapping
+  function getElementFromScore(score) {
+    if (score >= 70) return 'Metal'
+    if (score >= 60) return 'Water'
+    if (score >= 50) return 'Wood'
+    if (score >= 40) return 'Fire'
+    return 'Earth'
+  }
+  
+  function getStarFromScore(score) {
+    if (score >= 80) return '9 Purple'
+    if (score >= 70) return '8 White'
+    if (score >= 60) return '6 White'
+    if (score >= 50) return '4 Green'
+    if (score >= 40) return '2 Black'
+    return '5 Yellow'
+  }
+  
+  function getTrendFromScore(score) {
+    if (score >= 70) return 'up'
+    if (score >= 55) return 'neutral'
+    return 'down'
+  }
+  
+  // Initialize
+  async function init() {
+    await Promise.all([
+      fetchForecast(),
+      fetchFibonacciData(),
+      fetchReversalSignals(),
+      fetchQimenCalendar()
     ])
   }
-
-  function selectTicker(sym) {
-    selectedTicker.value = sym.toUpperCase()
-    if (!tickerForecast.value[sym.toUpperCase()]) {
-      fetchTickerForecast(sym)
-    }
-  }
-
+  
   return {
-    // state
-    userForecast, tickerForecast, intersection, bestWindows,
-    marketGlobal, marketIndices, gateData,
-    forecastLoading, tickerLoading, marketLoading, gateLoading,
-    forecastError, marketError, gateError,
-    forecastDays, selectedTicker,
-    // getters
-    bestDay, worstDay, calendarData,
-    selectedTickerForecast, selectedTickerBestDay,
-    marketScore, marketSentiment, indices, currentGate, nextGate, nextGateTime, fusionScore,
-    isLoading, matrix, matrixData, matrixDates, hasForecast, forecastDaysArray,
-    // actions
-    fetchUserForecast, fetchTickerForecast, fetchIntersection,
-    fetchBestWindows, fetchMarketGlobal, fetchGateData,
-    fetchAll, selectTicker,
+    // State
+    forecastData,
+    fibonacciData,
+    reversalSignals,
+    qimenCalendar,
+    loading,
+    error,
+    
+    // Getters
+    sevenDayForecast,
+    fibonacciZones,
+    currentZone,
+    reversalSignalsList,
+    qimenDays,
+    
+    // Actions
+    fetchForecast,
+    fetchFibonacciData,
+    fetchReversalSignals,
+    fetchQimenCalendar,
+    init
   }
 })

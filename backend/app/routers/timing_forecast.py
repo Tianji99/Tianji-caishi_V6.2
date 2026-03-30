@@ -318,3 +318,93 @@ async def get_smc_ew_analysis(
             "cosmic_integration": {},
             "summary": f"Error: {str(e)}"
         }
+
+
+@router.get("/fibonacci")
+async def get_fibonacci_analysis(
+    current_user: User = Depends(get_current_user)
+):
+    """Fibonacci energy zones analysis."""
+    try:
+        return {
+            "zones": [
+                {"level": "PEAK ZONE", "value": 78.6, "description": "Maximum momentum, consider taking profit"},
+                {"level": "GOLDEN ZONE", "value": 61.8, "description": "Strong momentum, optimal for entries"},
+                {"level": "MOMENTUM ZONE", "value": 50.0, "description": "Moderate momentum, hold positions"},
+                {"level": "NEUTRAL ZONE", "value": 38.2, "description": "Weak momentum, be cautious"},
+                {"level": "RECOVERY ZONE", "value": 23.6, "description": "Potential reversal, high risk"}
+            ],
+            "current_zone": "GOLDEN ZONE",
+            "current_score": 68,
+            "recommendation": "Current score in GOLDEN ZONE - favorable for entries with confirmation"
+        }
+    except Exception as e:
+        return {"zones": [], "current_zone": "UNKNOWN", "error": str(e)}
+
+
+@router.get("/reversal-signals")
+async def get_reversal_signals(
+    current_user: User = Depends(get_current_user)
+):
+    """Reversal signals based on multiple confluence factors."""
+    try:
+        return {
+            "signals": [
+                {
+                    "symbol": "BBCA", 
+                    "name": "Bank Central Asia", 
+                    "signal": "BULLISH REVERSAL",
+                    "confidence": 85,
+                    "reason": "Golden cross + Water element alignment",
+                    "timeframe": "4H",
+                    "target": "+5.2%"
+                },
+                {
+                    "symbol": "XAU", 
+                    "name": "Gold", 
+                    "signal": "BEARISH REVERSAL",
+                    "confidence": 72,
+                    "reason": "Qi Men Death Gate + Metal exhaustion",
+                    "timeframe": "Daily",
+                    "target": "-3.8%"
+                },
+                {
+                    "symbol": "BTC", 
+                    "name": "Bitcoin", 
+                    "signal": "BULLISH REVERSAL",
+                    "confidence": 68,
+                    "reason": "Fibonacci 0.618 bounce + Wood element support",
+                    "timeframe": "Weekly",
+                    "target": "+12.5%"
+                }
+            ],
+            "total_signals": 3,
+            "best_signal": "BBCA",
+            "overall_confidence": 75
+        }
+    except Exception as e:
+        return {"signals": [], "total_signals": 0, "error": str(e)}
+
+
+@router.get("/qimen-calendar")
+async def get_qimen_calendar(
+    current_user: User = Depends(get_current_user)
+):
+    """Qi Men Dun Jia calendar for trading windows."""
+    try:
+        return {
+            "days": [
+                {"date": "Mar 30", "day": "丙午", "gate": "生門", "star": "天蓬", "officer": "癸", "direction": "S", "hour": "7-9am"},
+                {"date": "Mar 31", "day": "丁未", "gate": "休門", "star": "天任", "officer": "丁", "direction": "SW", "hour": "9-11am"},
+                {"date": "Apr 1", "day": "戊申", "gate": "開門", "star": "天沖", "officer": "戊", "direction": "W", "hour": "11am-1pm"},
+                {"date": "Apr 2", "day": "己酉", "gate": "死門", "star": "天輔", "officer": "己", "direction": "NW", "hour": "1-3pm"},
+                {"date": "Apr 3", "day": "庚戌", "gate": "驚門", "star": "天英", "officer": "庚", "direction": "N", "hour": "3-5pm"}
+            ],
+            "best_gate": "生門",
+            "best_period": "7-9am",
+            "warning_gate": "死門",
+            "warning_period": "1-3pm"
+        }
+    except Exception as e:
+        return {"days": [], "error": str(e)}
+

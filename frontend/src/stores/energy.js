@@ -1,134 +1,146 @@
-// frontend/src/stores/energy.js
-// FIX B1: consensusScore & trend HANYA di getter, bukan state
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import api from '../api'
+import { energyApi, profileApi } from '@/services/api'
 
 export const useEnergyStore = defineStore('energy', () => {
-  // ── State ──────────────────────────────────────────────────────
-  const energyData     = ref(null)
-  const isLoading      = ref(false)
-  const error          = ref(null)
-  const lastFetchedAt  = ref(null)
-  const isAnalyzing    = ref(false)
-
-  // ── Getters (computed) ─────────────────────────────────────────
-  // FIX: consensusScore & trend HANYA di sini, tidak di state()
-  const consensusScore = computed(() =>
-    energyData.value?.consensus_score ?? null
-  )
-
-  const trend = computed(() =>
-    energyData.value?.trend ?? 'Stable →'
-  )
-
-  const signal = computed(() =>
-    energyData.value?.signal ?? null
-  )
-
-  const engines = computed(() =>
-    energyData.value?.engines ?? {}
-  )
-
-  const baziData = computed(() =>
-    energyData.value?.engines?.bazi?.chart ?? null
-  )
-
-  const qimenData = computed(() =>
-    energyData.value?.engines?.qimen?.chart ?? null
-  )
-
-  const ziWeiData = computed(() =>
-    energyData.value?.engines?.ziwei?.chart ?? null
-  )
-
-  const fengShuiData = computed(() =>
-    energyData.value?.engines?.fengshui?.chart ?? null
-  )
-
-  const liuYaoData = computed(() =>
-    energyData.value?.engines?.liuyao?.chart ?? null
-  )
-
-  const almanacData = computed(() =>
-    energyData.value?.almanac?.chart ?? null
-  )
-
-  const assetAlignment = computed(() =>
-    energyData.value?.asset_alignment ?? null
-  )
-
-  const veto = computed(() =>
-    energyData.value?.veto ?? { is_vetoed: false, reasons: [] }
-  )
-
-  const isVetoed = computed(() =>
-    energyData.value?.veto?.is_vetoed ?? false
-  )
-
-  const isDataStale = computed(() => {
-    if (!lastFetchedAt.value) return true
-    const diff = Date.now() - lastFetchedAt.value
-    return diff > 30 * 60 * 1000 // 30 menit
+  // State
+  const energySummary = ref(null)
+  const energyHistory = ref([])
+  const baziDetail = ref(null)
+  const loading = ref(false)
+  const error = ref(null)
+  
+  // Getters
+  const personalScore = computed(() => {
+    // TODO: Calculate from BaZi or use from API
+    return energySummary.value?.avg_score || 68
   })
-
-  // ── Actions ────────────────────────────────────────────────────
-  async function fetchEnergy(force = false) {
-    if (!force && !isDataStale.value && energyData.value) return
-
-    isLoading.value  = true
-    isAnalyzing.value = true
-    error.value      = null
-
+  
+  const marketScore = computed(() => {
+    // TODO: Get from market API
+    return 74
+  })
+  
+  const consensusScore = computed(() => {
+    return Math.round((personalScore.value + marketScore.value) / 2)
+  })
+  
+  const dayMaster = computed(() => baziDetail.value?.day_master || 'Metal')
+  const usefulGod = computed(() => baziDetail.value?.useful_god || 'Water')
+  const hasVeto = computed(() => energySummary.value?.last_signal === 'VETO' || false)
+  
+  // Engine scores placeholder (not yet in API)
+  const engineScores = computed(() => [
+    { id: 'bazi', title: 'Ba Zi 八字', score: 75, status: 'active' },
+    { id: 'ziwei', title: 'Zi Wei 紫微', score: 68, status: 'active' },
+    { id: 'qimen', title: 'Qi Men 奇門', score: 82, status: 'active' },
+    { id: 'fengshui', title: 'Feng Shui 風水', score: 60, status: 'active' },
+    { id: 'liuyao', title: 'Liu Yao 六爻', score: 58, status: 'active' }
+  ])
+  
+  // Asset alignment placeholder
+  const assetAlignment = computed(() => [
+    { symbol: 'BBCA', name: 'Bank Central Asia', element: 'Water', score: 84, match: 92 },
+    { symbol: 'XAU', name: 'Gold', element: 'Metal', score: 79, match: 88 },
+    { symbol: 'BTC', name: 'Bitcoin', element: 'Wood', score: 71, match: 82 },
+    { symbol: 'TLKM', name: 'Telkom Indonesia', element: 'Fire', score: 65, match: 75 }
+  ])
+  
+  // Actions
+  async function fetchEnergySummary() {
     try {
-      // FIX B3 pattern: api interceptor sudah unwrap response.data
-      // jadi response langsung berisi data, bukan response.data
-      const response = await api.post('/energy/calculate', {})
-      energyData.value    = response
-      lastFetchedAt.value = Date.now()
+      loading.value = true
+      error.value = null
+      const data = await energyApi.getEnergySummary()
+      energySummary.value = data
+      return data
     } catch (err) {
-      error.value = err.response?.data?.detail || err.message || 'Gagal mengambil data energi'
+      error.value = err.message
+      console.error('Failed to fetch energy summary:', err)
+      throw err
     } finally {
-      isLoading.value   = false
-      isAnalyzing.value = false
+      loading.value = false
     }
   }
-
-  async function refreshEnergy() {
-    return fetchEnergy(true)
+  
+  async function fetchEnergyHistory() {
+    try {
+      loading.value = true
+      error.value = null
+      const data = await energyApi.getEnergyHistory()
+      energyHistory.value = data
+      return data
+    } catch (err) {
+      error.value = err.message
+      console.error('Failed to fetch energy history:', err)
+      throw err
+    } finally {
+      loading.value = false
+    }
   }
-
-  function clearEnergy() {
-    energyData.value    = null
-    lastFetchedAt.value = null
-    error.value         = null
+  
+  async function fetchBaZiDetail() {
+    try {
+      loading.value = true
+      error.value = null
+      const data = await profileApi.getBaZiDetail()
+      baziDetail.value = data
+      return data
+    } catch (err) {
+      error.value = err.message
+      console.error('Failed to fetch BaZi detail:', err)
+      throw err
+    } finally {
+      loading.value = false
+    }
   }
-
+  
+  async function calculateEnergy(data) {
+    try {
+      loading.value = true
+      error.value = null
+      const result = await energyApi.calculateEnergy(data)
+      return result
+    } catch (err) {
+      error.value = err.message
+      console.error('Failed to calculate energy:', err)
+      throw err
+    } finally {
+      loading.value = false
+    }
+  }
+  
+  // Initialize
+  async function init() {
+    await Promise.all([
+      fetchEnergySummary(),
+      fetchBaZiDetail()
+    ])
+  }
+  
   return {
     // State
-    energyData,
-    isLoading,
+    energySummary,
+    energyHistory,
+    baziDetail,
+    loading,
     error,
-    lastFetchedAt,
-    isAnalyzing,
+    
     // Getters
+    personalScore,
+    marketScore,
     consensusScore,
-    trend,
-    signal,
-    engines,
-    baziData,
-    qimenData,
-    ziWeiData,
-    fengShuiData,
-    liuYaoData,
-    almanacData,
+    dayMaster,
+    usefulGod,
+    hasVeto,
+    engineScores,
     assetAlignment,
-    veto,
-    isVetoed,
-    isDataStale,
+    
     // Actions
-    fetchEnergy,
-    refreshEnergy,
-    clearEnergy,
+    fetchEnergySummary,
+    fetchEnergyHistory,
+    fetchBaZiDetail,
+    calculateEnergy,
+    init
   }
 })

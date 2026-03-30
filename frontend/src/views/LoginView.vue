@@ -1,187 +1,489 @@
 <template>
-  <div class="auth-page">
-    <div class="auth-card">
-      <div class="auth-header">
-        <div class="auth-logo">
-          ☯
+  <div class="login-container">
+    <div class="login-card">
+      <div class="login-header">
+        <div class="login-logo">
+          <span class="logo-icon">🧬</span>
+          <h1>TianJi CaiShi</h1>
         </div>
-        <h1 class="auth-title">
-          天機財市
-        </h1>
-        <p class="auth-sub">
-          TianJi CaiShi v7.0
-        </p>
+        <p class="login-subtitle">Metafisika Trading Intelligence</p>
       </div>
 
-      <form
-        class="auth-form"
-        @submit.prevent="handleLogin"
-      >
-        <div class="field">
-          <label>Email</label>
+      <div class="login-form" v-if="!isLoading">
+        <div class="form-group">
+          <label for="email">Email</label>
           <input
-            v-model="email"
+            id="email"
             type="email"
-            placeholder="admin@tianji.com"
-            required
-          >
+            v-model="email"
+            placeholder="demo@tianji.com"
+            :class="{ 'error': emailError }"
+            @keyup.enter="login"
+          />
+          <div class="error-message" v-if="emailError">{{ emailError }}</div>
         </div>
-        <div class="field">
-          <label>Password</label>
+
+        <div class="form-group">
+          <label for="password">Password</label>
           <input
+            id="password"
+            :type="showPassword ? 'text' : 'password'"
             v-model="password"
-            type="password"
             placeholder="••••••••"
-            required
+            :class="{ 'error': passwordError }"
+            @keyup.enter="login"
+          />
+          <button
+            type="button"
+            class="password-toggle"
+            @click="showPassword = !showPassword"
           >
+            {{ showPassword ? '🙈' : '👁️' }}
+          </button>
+          <div class="error-message" v-if="passwordError">{{ passwordError }}</div>
         </div>
 
-        <p
-          v-if="authStore.error"
-          class="auth-error"
-        >
-          {{ authStore.error }}
-        </p>
+        <div class="form-actions">
+          <button
+            class="login-button"
+            :class="{ 'loading': isSubmitting }"
+            @click="login"
+            :disabled="isSubmitting"
+          >
+            <span v-if="!isSubmitting">🔮 Masuk</span>
+            <span v-else>⏳ Memproses...</span>
+          </button>
+        </div>
 
-        <button
-          type="submit"
-          class="btn btn-primary w-full"
-          :disabled="authStore.isLoading"
-        >
-          <span
-            v-if="authStore.isLoading"
-            class="animate-spin"
-          >⟳</span>
-          <span v-else>Masuk</span>
-        </button>
-      </form>
+        <div class="login-links">
+          <a href="#" class="login-link" @click.prevent="showResetPassword">Lupa password?</a>
+          <a href="#" class="login-link" @click.prevent="showRegister">Buat akun baru</a>
+        </div>
 
-      <p class="auth-footer" style="margin-top: 8px;">
-        Lupa password?
-        <a href="#" @click.prevent="showForgotPasswordAlert" style="color: var(--teal); text-decoration: underline;">Reset di sini</a>
-      </p>
+        <div class="login-footer">
+          <p class="version">Production v7.5 · {{ currentYear }}</p>
+          <p class="hint">Gunakan akun yang sudah terdaftar</p>
+        </div>
+      </div>
 
-      <p class="auth-footer">
-        Belum punya akun?
-        <router-link to="/register">
-          Daftar di sini
-        </router-link>
-      </p>
+      <div class="loading-state" v-else>
+        <div class="spinner">⚡</div>
+        <p>Memuat halaman login...</p>
+      </div>
+
+      <div class="error-state" v-if="loginError">
+        <div class="error-icon">⚠️</div>
+        <p class="error-title">Gagal masuk</p>
+        <p class="error-message">{{ loginError }}</p>
+        <button class="retry-button" @click="resetForm">Coba lagi</button>
+      </div>
+    </div>
+
+    <div class="login-background">
+      <div class="cosmic-element cosmic-1">☯️</div>
+      <div class="cosmic-element cosmic-2">⚡</div>
+      <div class="cosmic-element cosmic-3">🌟</div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { useAuthStore } from '@/stores/auth.js'
+import { authApi } from '@/services/api'
 
-const router    = useRouter()
-const authStore = useAuthStore()
-const email     = ref('')
-const password  = ref('')
+const router = useRouter()
 
-async function handleLogin() {
-  const ok = await authStore.login(email.value, password.value)
-  if (ok) router.push('/oracle')
+// State
+const email = ref('')
+const password = ref('')
+const showPassword = ref(false)
+const isSubmitting = ref(false)
+const isLoading = ref(false)
+const loginError = ref('')
+
+// Computed
+const currentYear = computed(() => new Date().getFullYear())
+
+// Validation
+const emailError = computed(() => {
+  if (!email.value) return 'Email diperlukan'
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value)) return 'Format email tidak valid'
+  return ''
+})
+
+const passwordError = computed(() => {
+  if (!password.value) return 'Password diperlukan'
+  if (password.value.length < 3) return 'Password terlalu pendek'
+  return ''
+})
+
+// Methods
+async function login() {
+  // Validate
+  if (emailError.value || passwordError.value) {
+    loginError.value = 'Harap perbaiki error di form'
+    return
+  }
+
+  isSubmitting.value = true
+  loginError.value = ''
+
+  try {
+    // Call login API
+    const response = await authApi.login(email.value, password.value)
+    
+    if (response.access_token) {
+      // Save token and user data
+      localStorage.setItem('access_token', response.access_token)
+      localStorage.setItem('user', JSON.stringify(response.user))
+      
+      // Redirect to home
+      router.push('/')
+    } else {
+      throw new Error('Token tidak diterima dari server')
+    }
+  } catch (err) {
+    console.error('Login error:', err)
+    
+    // User-friendly error messages
+    if (err.response?.status === 401) {
+      loginError.value = 'Email atau password salah'
+    } else if (err.response?.status === 404) {
+      loginError.value = 'Endpoint login tidak ditemukan. Pastikan backend berjalan.'
+    } else if (err.message?.includes('Network Error')) {
+      loginError.value = 'Koneksi ke server gagal. Periksa koneksi jaringan.'
+    } else {
+      loginError.value = err.message || 'Terjadi kesalahan saat login'
+    }
+  } finally {
+    isSubmitting.value = false
+  }
 }
 
-function showForgotPasswordAlert() {
-  alert('Fitur reset password belum tersedia. Silakan hubungi administrator.')
+function resetForm() {
+  loginError.value = ''
+  password.value = ''
 }
+
+function showResetPassword() {
+  router.push('/reset-password')
+}
+
+function showRegister() {
+  router.push('/register')
+}
+
+// Lifecycle
+onMounted(() => {
+  // Check if already logged in
+  const token = localStorage.getItem('access_token')
+  if (token) {
+    router.push('/')
+  }
+  
+  // Simulate loading
+  setTimeout(() => {
+    isLoading.value = false
+  }, 500)
+})
 </script>
 
 <style scoped>
-.auth-page {
+.login-container {
   min-height: 100vh;
-  display: flex; align-items: center; justify-content: center;
-  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--bg-primary) 0%, var(--bg-secondary) 100%);
   padding: 20px;
+  position: relative;
+  overflow: hidden;
 }
-.auth-card {
-  width: 100%; max-width: 420px;
-  background: var(--surf2);
-  border: 2px solid var(--gold);
-  border-radius: 20px;
-  padding: 40px 36px;
-  box-shadow: 0 12px 32px var(--gold-glow), 0 4px 16px rgba(0, 0, 0, 0.1);
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
-}
-.auth-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 16px 40px var(--gold-glow), 0 6px 20px rgba(0, 0, 0, 0.12);
-}
-.auth-header { text-align: center; margin-bottom: 32px; }
-.auth-logo   { font-size: 56px; color: var(--gold); margin-bottom: 12px; }
-.auth-title  { font-size: 26px; font-weight: 700; color: var(--gold); letter-spacing: 2px; margin-bottom: 4px; }
-.auth-sub    { font-size: 13px; color: var(--txt2); margin-top: 4px; }
-.auth-form   { display: flex; flex-direction: column; gap: 20px; }
-.field       { display: flex; flex-direction: column; gap: 8px; }
-.field label { font-size: 14px; color: var(--txt); font-weight: 500; }
-.field input {
-  padding: 12px 16px;
+
+.login-card {
+  background: var(--bg-card);
   border: 1px solid var(--border);
-  background: var(--surf);
-  border-radius: 10px;
-  font-size: 15px;
-  color: var(--txt);
+  border-radius: 20px;
+  padding: 40px;
+  width: 100%;
+  max-width: 420px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  position: relative;
+  z-index: 2;
+  backdrop-filter: blur(10px);
+}
+
+.login-header {
+  text-align: center;
+  margin-bottom: 40px;
+}
+
+.login-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  margin-bottom: 10px;
+}
+
+.logo-icon {
+  font-size: 48px;
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+.login-logo h1 {
+  font-size: 28px;
+  font-weight: 800;
+  background: linear-gradient(90deg, var(--c-teal), var(--c-gold));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin: 0;
+}
+
+.login-subtitle {
+  color: var(--text-secondary);
+  font-size: 14px;
+  margin: 0;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.form-group {
+  margin-bottom: 24px;
+  position: relative;
+}
+
+.form-group label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.form-group input {
+  width: 100%;
+  padding: 14px 16px;
+  background: var(--bg-input);
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  color: var(--text-primary);
+  font-size: 16px;
   transition: all 0.3s ease;
+  box-sizing: border-box;
 }
-.field input:focus {
+
+.form-group input:focus {
   outline: none;
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px var(--gold-dim);
+  border-color: var(--c-teal);
+  box-shadow: 0 0 0 3px rgba(var(--c-teal-rgb), 0.1);
 }
-.auth-error  { 
-  color: var(--red); 
-  font-size: 13px; 
-  text-align: center; 
-  padding: 8px 12px;
-  background: var(--red-dim);
-  border-radius: 8px;
+
+.form-group input.error {
+  border-color: var(--c-error);
 }
-.btn-primary {
-  padding: 14px 20px;
-  background: linear-gradient(135deg, var(--gold) 0%, var(--gold2) 100%);
-  color: white;
+
+.password-toggle {
+  position: absolute;
+  right: 16px;
+  top: 42px;
+  background: none;
   border: none;
-  border-radius: 10px;
-  font-size: 15px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 20px;
+  padding: 4px;
+}
+
+.error-message {
+  color: var(--c-error);
+  font-size: 13px;
+  margin-top: 6px;
+}
+
+.form-actions {
+  margin-top: 32px;
+}
+
+.login-button {
+  width: 100%;
+  padding: 16px;
+  background: linear-gradient(90deg, var(--c-teal), var(--c-gold));
+  border: none;
+  border-radius: 12px;
+  color: white;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.3s ease;
-  margin-top: 8px;
-  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
 }
-.btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, var(--gold2) 0%, var(--gold3) 100%);
+
+.login-button:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px var(--gold-glow);
+  box-shadow: 0 10px 20px rgba(var(--c-teal-rgb), 0.3);
 }
-.btn-primary:disabled {
-  opacity: 0.6;
+
+.login-button:disabled {
+  opacity: 0.7;
   cursor: not-allowed;
 }
-.auth-footer { 
-  text-align: center; 
-  margin-top: 24px; 
-  font-size: 14px; 
-  color: var(--txt2); 
+
+.login-button.loading {
+  opacity: 0.8;
+  cursor: wait;
 }
-.auth-footer a {
-  color: var(--gold);
-  font-weight: 500;
+
+.login-links {
+  margin-top: 20px;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 10px;
+}
+
+.login-link {
+  color: var(--c-teal);
+  font-size: 14px;
   text-decoration: none;
+  cursor: pointer;
+  transition: color 0.3s ease;
 }
-.auth-footer a:hover {
+
+.login-link:hover {
+  color: var(--c-gold);
   text-decoration: underline;
 }
-.animate-spin {
-  display: inline-block;
-  animation: spin 1s linear infinite;
+
+.login-footer {
+  margin-top: 40px;
+  text-align: center;
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
 }
+
+.version {
+  color: var(--text-secondary);
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.hint {
+  color: var(--text-tertiary);
+  font-size: 13px;
+  font-style: italic;
+}
+
+.loading-state {
+  text-align: center;
+  padding: 40px 0;
+}
+
+.spinner {
+  font-size: 48px;
+  margin-bottom: 20px;
+  animation: spin 2s linear infinite;
+}
+
 @keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.error-state {
+  background: var(--bg-error);
+  border: 1px solid var(--c-error);
+  border-radius: 12px;
+  padding: 20px;
+  margin-top: 30px;
+  text-align: center;
+}
+
+.error-icon {
+  font-size: 32px;
+  margin-bottom: 15px;
+}
+
+.error-title {
+  color: var(--c-error);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.retry-button {
+  margin-top: 15px;
+  padding: 10px 20px;
+  background: var(--c-error);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.login-background {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.cosmic-element {
+  position: absolute;
+  font-size: 40px;
+  opacity: 0.1;
+  animation: float 20s infinite linear;
+}
+
+.cosmic-1 {
+  top: 10%;
+  left: 10%;
+  animation-delay: 0s;
+}
+
+.cosmic-2 {
+  top: 60%;
+  right: 15%;
+  animation-delay: 7s;
+}
+
+.cosmic-3 {
+  bottom: 20%;
+  left: 20%;
+  animation-delay: 14s;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-20px) rotate(90deg); }
+  50% { transform: translateY(0) rotate(180deg); }
+  75% { transform: translateY(20px) rotate(270deg); }
+}
+
+/* Mobile responsiveness */
+@media (max-width: 768px) {
+  .login-card {
+    padding: 30px 20px;
+    margin: 20px;
+  }
+  
+  .login-logo h1 {
+    font-size: 24px;
+  }
+  
+  .logo-icon {
+    font-size: 36px;
+  }
 }
 </style>

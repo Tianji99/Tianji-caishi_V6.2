@@ -23,6 +23,7 @@ from .routers  import screener        # V7: Multi‑Bagger Screener router
 from .routers  import dna             # V7: DNA (Metafisika Profile) router
 from .routers  import daily           # V7.1: Daily cosmic router
 from .routers  import metaphysics     # V7: Comprehensive metaphysics engine
+from .routers  import websocket       # V7 FASE 9: Real-time WebSocket updates
 
 # ── Logging ──────────────────────────────────────────────────────
 logging.basicConfig(
@@ -122,6 +123,7 @@ app.include_router(screener.router,          prefix=PREFIX)   # V7: Multi‑Bagg
 app.include_router(dna.router,               prefix=PREFIX)   # V7: DNA (Metafisika Profile) router
 app.include_router(daily.router,             prefix=PREFIX)   # V7.1: Daily cosmic router
 app.include_router(metaphysics.router,       prefix=PREFIX)   # V7: Comprehensive metaphysics engine
+app.include_router(websocket.router,         prefix=PREFIX)   # V7 FASE 9: Real-time WebSocket updates
 
 # Compatibility endpoint for frontend calling /ai/analyze
 from fastapi import Depends

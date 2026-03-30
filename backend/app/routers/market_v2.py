@@ -273,6 +273,28 @@ async def get_watchlist(
 
             pdata = prices.get(sym, {})
 
+            # Get ticker registry details
+            ticker_details = {}
+            try:
+                from ..models.ticker import TickerRegistry
+                ticker = db.query(TickerRegistry).filter(
+                    TickerRegistry.symbol == sym,
+                    TickerRegistry.is_active == True
+                ).first()
+                if ticker:
+                    ticker_details = {
+                        "standard_symbol": ticker.standard_symbol,
+                        "datasectors_symbol": ticker.datasectors_symbol,
+                        "tradingview_symbol": ticker.tradingview_symbol,
+                        "category": ticker.category,
+                        "exchange": ticker.exchange,
+                        "currency": ticker.currency,
+                        "last_price_db": ticker.last_price,
+                        "price_source_db": ticker.price_source,
+                    }
+            except Exception as e:
+                logger.debug(f"Could not fetch ticker registry for {sym}: {e}")
+
             items.append({
                 "symbol":       sym,
                 "name":         cosmic.get("name", sym),
@@ -287,6 +309,7 @@ async def get_watchlist(
                 "change_pct":   pdata.get("change_pct", 0.0),
                 "price_source": pdata.get("source", "static"),
                 "fibonacci_zone": cosmic.get("fibonacci_zone", "Neutral Zone"),
+                **ticker_details,  # Merge ticker registry fields
             })
         except Exception as e:
             logger.warning(f"Watchlist item error {sym}: {e}")
@@ -448,6 +471,71 @@ def _calc_alignment(useful_god: str, ticker_element: str) -> dict:
                 "description": "Tidak ada hubungan elemental"}
 
 
+@router.get("/top-tickers")
+async def get_top_tickers(
+    limit: int = 10,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Get top tickers from registry with live prices and standard symbols."""
+    from sqlalchemy import select
+    from ..models.ticker import TickerRegistry
+    
+    # Query active tickers
+    stmt = select(TickerRegistry).where(
+        TickerRegistry.is_active == True
+    ).order_by(
+        TickerRegistry.last_updated.desc().nullsfirst(),
+        TickerRegistry.symbol
+    ).limit(limit)
+    
+    result = db.execute(stmt)
+    tickers = result.scalars().all()
+    
+    # Get live prices batch
+    symbols = [t.symbol for t in tickers]
+    prices = await get_prices_batch(symbols)
+    
+    items = []
+    for ticker in tickers:
+        pdata = prices.get(ticker.symbol, {})
+        
+        # Calculate cosmic score (simplified)
+        cosmic_score = 50
+        try:
+            from ..engines.market_cosmic_engine import MarketCosmicEngine
+            market_engine = MarketCosmicEngine()
+            now = datetime.now()
+            alm = _get_almanac()
+            cosmic = market_engine.score_ticker_symbol(ticker.symbol, now, alm)
+            cosmic_score = cosmic.get("cosmic_score", 50)
+        except Exception:
+            pass
+        
+        items.append({
+            "symbol": ticker.symbol,
+            "standard_symbol": ticker.standard_symbol,
+            "tradingview_symbol": ticker.tradingview_symbol,
+            "datasectors_symbol": ticker.datasectors_symbol,
+            "name": ticker.name,
+            "category": ticker.category,
+            "exchange": ticker.exchange,
+            "element": ticker.element,
+            "cosmic_score": cosmic_score,
+            "price": pdata.get("price") or ticker.last_price,
+            "change_pct": pdata.get("change_pct", 0.0),
+            "price_source": pdata.get("source") or ticker.price_source or "unknown",
+            "last_updated": ticker.last_updated.isoformat() if ticker.last_updated else None,
+            "currency": ticker.currency,
+        })
+    
+    return {
+        "tickers": items,
+        "count": len(items),
+        "updated_at": datetime.now().isoformat(),
+    }
+
+
 @router.get("/screener")
 async def market_screener(
     min_score: int = 75,
@@ -478,6 +566,7 @@ async def market_screener(
     for t in tickers:
         formatted_tickers.append({
             "symbol": t.get("symbol", ""),
+            "standard_symbol": t.get("standard_symbol") or t.get("symbol", ""),
             "name": t.get("name", ""),
             "element": t.get("element", "").lower(),
             "score": t.get("aligned_score", 0),

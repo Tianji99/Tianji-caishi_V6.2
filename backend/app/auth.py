@@ -1,22 +1,39 @@
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 import jwt
-from passlib.context import CryptContext
+import bcrypt
 from fastapi import HTTPException, status
 from .config import settings
 
-# Passlib context — bcrypt (aman, bukan SHA256)
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# Use direct bcrypt instead of passlib due to compatibility issues
+# passlib has issues with bcrypt 5.0.0 (missing __about__ attribute)
 
 
 def hash_password(plain_password: str) -> str:
-    """Hash password menggunakan bcrypt."""
-    return pwd_context.hash(plain_password)
+    """Hash password menggunakan bcrypt langsung."""
+    # Truncate password to 72 bytes (bcrypt limit)
+    password_bytes = plain_password.encode('utf-8')
+    if len(password_bytes) > 72:
+        password_bytes = password_bytes[:72]
+    salt = bcrypt.gensalt()
+    hashed = bcrypt.hashpw(password_bytes, salt)
+    return hashed.decode('utf-8')
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verifikasi password terhadap hash."""
-    return pwd_context.verify(plain_password, hashed_password)
+    """Verifikasi password terhadap hash menggunakan bcrypt langsung."""
+    try:
+        # Truncate password to 72 bytes (bcrypt limit)
+        password_bytes = plain_password.encode('utf-8')
+        if len(password_bytes) > 72:
+            password_bytes = password_bytes[:72]
+        
+        hashed_bytes = hashed_password.encode('utf-8')
+        return bcrypt.checkpw(password_bytes, hashed_bytes)
+    except Exception as e:
+        # Log error but return False for security
+        print(f"Password verification error: {e}")
+        return False
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:

@@ -1,34 +1,31 @@
 <template>
-  <router-view />
+  <div id="app">
+    <template v-if="showLayout">
+      <AppLayout>
+        <router-view />
+      </AppLayout>
+    </template>
+    <template v-else>
+      <router-view />
+    </template>
+  </div>
 </template>
 
 <script setup>
-import { onMounted, onUnmounted, watch } from 'vue'
-import { useAuthStore } from '@/stores/auth.js'
-import { useTheme } from '@/composables/useTheme'
-import { useI18n } from '@/composables/useI18n'
-import { useNotificationStore } from '@/stores/notificationStore'
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import AppLayout from '@/layouts/AppLayout.vue'
 
-const auth = useAuthStore()
-const { initTheme } = useTheme()
-const { initLang } = useI18n()
-const notifStore = useNotificationStore()
+const route = useRoute()
 
-onMounted(() => {
-  auth.initFromStorage()
-  initTheme()
-  initLang()
-  if (auth.isAuthenticated) {
-    notifStore.startPolling()
-  }
-})
-
-onUnmounted(() => {
-  notifStore.stopPolling()
-})
-
-watch(() => auth.isAuthenticated, (isAuth) => {
-  if (isAuth) notifStore.startPolling()
-  else notifStore.stopPolling()
+const showLayout = computed(() => {
+  return !route.meta.hideSidebar
 })
 </script>
+
+<style>
+#app {
+  min-height: 100vh;
+  background: var(--bg-base);
+}
+</style>
